@@ -24,6 +24,20 @@ export interface Sessao {
   // NÃO devolve esse número - por isso o contador só aparece depois que o
   // serviço passar a ler o endpoint de abertas.
   naoLidas?: number;
+  // --- Caixa de Entrada (25/11/2026)
+  // Id do CONTATO, não da sessão. O painel do contato (modo de
+  // atendimento, etiquetas, notas) depende dele, e a lista não devolvia.
+  contatoId?: string | null;
+  /** Foto do contato. Vazia em quem so fala pela API oficial da Meta. */
+  fotoUrl?: string | null;
+  // "peper" | "manual" — permanente, do contato. É o que pinta a faixa.
+  atendimento?: "peper" | "manual";
+  etiquetas?: string[];
+  // Atendente dono da conversa (null = na fila, livre para pegar).
+  dono?: string | null;
+  // Enquanto no futuro, a Peper não responde esta conversa.
+  posseExpiraEm?: string | null;
+  pasta?: "entrada" | "concluidos" | "spam";
   // Campos adicionais para priorização
   prioridade?: 'alta' | 'media' | 'baixa';
   tempoEspera?: number; // em minutos

@@ -1,5 +1,16 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Search, RefreshCw, Users, Loader2, MessageSquarePlus, Filter, WifiOff } from "lucide-react";
+import {
+  Bot,
+  Inbox,
+  Loader2,
+  MessageSquarePlus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  WifiOff,
+  X,
+} from "lucide-react";
+
 import { Input } from "../../../components/ui/Input";
 import { Button } from "../../../components/ui/Button";
 import { SessaoCard } from "./SessaoCard";
@@ -8,9 +19,41 @@ import { useDebounce } from "../../../hooks/useDebounce";
 import { sessoesService } from "../../../services/sessoes.service";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "../../../utils/cn";
+import { ROTULO_PASTA, type Etiqueta, type Pasta } from "../../../types/inbox.types";
+import * as inbox from "../../../services/inbox.service";
 
-type FiltroAtribuicao = "todos" | "sem-atendente" | "meus";
-type FiltroStatus = "todas" | "aguardando" | "atendendo" | "finalizadas";
+/**
+ * A Caixa de Entrada, no padrão que a equipe já usa no Meta Business.
+ *
+ * O QUE MUDOU EM 27/11/2026 E POR QUÊ
+ * A versão anterior tinha DOIS grupos de chips, um embaixo do outro
+ * ("Todos / Sem atendente / Meus chats" e "Todas / Aguardando / Em
+ * atendimento"), ambos com rolagem horizontal em tela de 926px. Seis chips
+ * misturando dois eixos diferentes é mais difícil de ler que uma lista sem
+ * filtro nenhum: a pessoa não sabe se está combinando ou trocando.
+ *
+ * Agora a estrutura é a do Meta, nessa ordem de cima para baixo:
+ *   1. ABAS DE CANAL  — de onde a mensagem veio.
+ *   2. BUSCA          — uma linha.
+ *   3. PASTAS         — Entrada / Concluídos / Spam. É o eixo principal.
+ *   4. FILTROS        — tudo o mais entra num painel que abre, não em chip
+ *                       solto. Filtro que só é usado às vezes não merece
+ *                       espaço permanente numa coluna de 320px.
+ */
+
+type FiltroAtribuicao = "todos" | "sem-dono" | "meus";
+type FiltroStatus = "todas" | "aguardando" | "atendendo";
+type FiltroModo = "todos" | "peper" | "manual";
+
+/** Canais. Só o WhatsApp existe hoje; os outros entram nas fases 2 e 3. */
+const CANAIS = [
+  { id: "whatsapp", rotulo: "WhatsApp", pronto: true },
+  { id: "instagram", rotulo: "Direct", pronto: false },
+  { id: "coment_ig", rotulo: "Com. IG", pronto: false },
+  { id: "coment_fb", rotulo: "Com. FB", pronto: false },
+] as const;
+
+const PASTAS: Pasta[] = ["entrada", "concluidos", "spam"];
 
 interface SessaoListProps {
   sessoes: Sessao[];
@@ -20,7 +63,7 @@ interface SessaoListProps {
   isLoading?: boolean;
   sessaoAtendenteMap?: Map<string, string>;
   onNovaConversa?: () => void;
-  /** Nome do atendente logado — usado para o filtro "Meus chats". */
+  /** Nome do atendente logado — usado para o filtro "Minhas". */
   atendenteAtualNome?: string;
   /** Erro de carregamento — a lista vazia por falha não pode parecer calma. */
   erro?: boolean;
@@ -28,40 +71,33 @@ interface SessaoListProps {
   setoresPermitidos?: string[];
 }
 
-/** Chip de filtro com contador, no padrão de inbox de atendimento. */
 function Chip({
   ativo,
   onClick,
   children,
   contador,
-  tom = "neutro",
 }: {
   ativo: boolean;
   onClick: () => void;
   children: ReactNode;
   contador?: number;
-  tom?: "neutro" | "aguardando" | "atendendo";
 }) {
-  const tomAtivo = {
-    neutro: "bg-primary text-primary-foreground",
-    aguardando: "bg-aguardando text-white",
-    atendendo: "bg-atendendo-ink text-white",
-  }[tom];
-
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        "shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-medium transition-colors",
-        ativo ? tomAtivo : "bg-surface-muted text-muted-foreground hover:text-foreground"
+        "shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors",
+        ativo
+          ? "bg-primary text-primary-foreground"
+          : "bg-surface-muted text-muted-foreground hover:text-foreground"
       )}
     >
       {children}
       {typeof contador === "number" && contador > 0 && (
         <span
           className={cn(
-            "tnum text-[10px] font-bold px-1.5 rounded-full",
+            "tnum rounded-full px-1.5 text-[10px] font-bold",
             ativo ? "bg-white/25" : "bg-background"
           )}
         >
@@ -78,7 +114,7 @@ export function SessaoList({
   onSelectSessao,
   onRefetch,
   isLoading = false,
-  sessaoAtendenteMap = new Map(),
+  sessaoAtendenteMap,
   onNovaConversa,
   atendenteAtualNome,
   erro = false,
@@ -86,14 +122,36 @@ export function SessaoList({
 }: SessaoListProps) {
   const [searchTerm, setSearchTerm] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [canal, setCanal] = useState<string>("whatsapp");
+  const [pasta, setPasta] = useState<Pasta>("entrada");
   const [atribuicao, setAtribuicao] = useState<FiltroAtribuicao>("todos");
   const [status, setStatus] = useState<FiltroStatus>("todas");
-  const debouncedSearch = useDebounce(searchTerm, 300);
+  const [modo, setModo] = useState<FiltroModo>("todos");
+  const [abrirFiltros, setAbrirFiltros] = useState(false);
+  const [etiquetaFiltro, setEtiquetaFiltro] = useState<string | null>(null);
 
-  // FURO CORRIGIDO: a busca não recebia os setores permitidos. Resultado:
-  // bastava digitar qualquer coisa na caixa para o atendente de
-  // "atendimento" receber sessões de ouvidoria, financeiro e RH — inclusive
-  // currículos e reclamações. Sem truque nenhum, só digitando.
+  // UMA busca para a lista inteira. Resolver etiqueta dentro de cada card
+  // faria uma chamada por linha.
+  const { data: etiquetas = [] } = useQuery<Etiqueta[]>({
+    queryKey: ["etiquetas", "lista"],
+    queryFn: async () => (await inbox.listarEtiquetas()).etiquetas,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const porId = useMemo(() => {
+    const m = new Map<string, Etiqueta>();
+    for (const e of etiquetas) m.set(e.id, e);
+    return m;
+  }, [etiquetas]);
+
+  const etiquetasDe = (s: Sessao) =>
+    (s.etiquetas || [])
+      .map((id) => porId.get(id))
+      .filter((e): e is Etiqueta => Boolean(e) && e!.status !== "recusada" && e!.status !== "arquivada");
+
+
+  const debouncedSearch = useDebounce(searchTerm, 400);
+
   const { data: searchResults = [] } = useQuery({
     queryKey: ["sessoes", "search", debouncedSearch, setoresPermitidos],
     queryFn: () => sessoesService.buscar(debouncedSearch, setoresPermitidos),
@@ -102,211 +160,300 @@ export function SessaoList({
 
   const base = debouncedSearch ? searchResults : sessoes;
 
+  /** Dono: o campo novo do bot vence; o mapa antigo do painel é reserva. */
+  const donoDe = (s: Sessao) => s.dono ?? sessaoAtendenteMap?.get(s.id) ?? null;
+
+  const daPasta = useMemo(
+    () => base.filter((s) => (s.pasta ?? "entrada") === pasta),
+    [base, pasta]
+  );
+
+  /** Só as etiquetas que aparecem nesta pasta — filtro com opção vazia
+   *  é ruído. */
+  const emUso = useMemo(() => {
+    const vistos = new Set<string>();
+    for (const s of daPasta) for (const id of s.etiquetas || []) vistos.add(id);
+    return etiquetas.filter((e) => vistos.has(e.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daPasta, etiquetas]);
+
   const contagens = useMemo(() => {
-    const semAtendente = base.filter((s) => !sessaoAtendenteMap.get(s.id)).length;
-    const meus = atendenteAtualNome
-      ? base.filter((s) => sessaoAtendenteMap.get(s.id) === atendenteAtualNome).length
-      : 0;
-    const aguardando = base.filter((s) => s.aguardandoAtendente).length;
-    const atendendo = base.filter((s) => !s.aguardandoAtendente && s.estado === "aberta").length;
-    const finalizadas = base.filter((s) => s.estado === "fechada").length;
-    return { semAtendente, meus, aguardando, atendendo, finalizadas };
-  }, [base, sessaoAtendenteMap, atendenteAtualNome]);
+    const porPasta: Record<string, number> = { entrada: 0, concluidos: 0, spam: 0 };
+    for (const s of base) porPasta[s.pasta ?? "entrada"] = (porPasta[s.pasta ?? "entrada"] || 0) + 1;
+    return {
+      pastas: porPasta,
+      semDono: daPasta.filter((s) => !donoDe(s)).length,
+      meus: atendenteAtualNome
+        ? daPasta.filter((s) => donoDe(s) === atendenteAtualNome).length
+        : 0,
+      aguardando: daPasta.filter((s) => s.aguardandoAtendente).length,
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, daPasta, sessaoAtendenteMap, atendenteAtualNome]);
 
-  const displayedSessoes = useMemo(() => {
-    return base.filter((s) => {
-      const dono = sessaoAtendenteMap.get(s.id);
-
-      if (atribuicao === "sem-atendente" && dono) return false;
+  const visiveis = useMemo(() => {
+    return daPasta.filter((s) => {
+      const dono = donoDe(s);
+      if (atribuicao === "sem-dono" && dono) return false;
       if (atribuicao === "meus" && dono !== atendenteAtualNome) return false;
-
       if (status === "aguardando" && !s.aguardandoAtendente) return false;
       if (status === "atendendo" && (s.aguardandoAtendente || s.estado !== "aberta")) return false;
-      if (status === "finalizadas" && s.estado !== "fechada") return false;
-
+      if (modo !== "todos" && (s.atendimento ?? "manual") !== modo) return false;
+      if (etiquetaFiltro && !(s.etiquetas || []).includes(etiquetaFiltro)) return false;
       return true;
     });
-  }, [base, atribuicao, status, sessaoAtendenteMap, atendenteAtualNome]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [daPasta, atribuicao, status, modo, etiquetaFiltro, sessaoAtendenteMap, atendenteAtualNome]);
 
-  const handleRefresh = async () => {
+  const filtrosAtivos =
+    (atribuicao !== "todos" ? 1 : 0) +
+    (status !== "todas" ? 1 : 0) +
+    (modo !== "todos" ? 1 : 0) +
+    (etiquetaFiltro ? 1 : 0);
+
+  const limpar = () => {
+    setAtribuicao("todos");
+    setStatus("todas");
+    setModo("todos");
+    setEtiquetaFiltro(null);
+  };
+
+  const atualizar = async () => {
     setIsRefreshing(true);
     await onRefetch();
     setTimeout(() => setIsRefreshing(false), 300);
   };
 
-  const temFiltro = atribuicao !== "todos" || status !== "todas";
-
   return (
     <div className="flex h-full flex-col bg-surface/60">
-      {/* Cabeçalho em vidro fino e GRUDADO no topo: a busca e os filtros
-          continuam à mão mesmo com 60 conversas roladas. Vidro aqui é
-          barato porque é uma superfície só; nos cards da lista seria caro
-          (um recálculo de desfoque por card, por quadro). */}
-      <div className="glass-thin sticky top-0 z-10 shrink-0 rounded-none border-x-0 border-t-0 px-3 pb-2 pt-3">
-        {/* Busca + ações */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              placeholder="Buscar por nome ou telefone..."
-              className="pl-9 bg-surface-muted border-0 text-foreground placeholder:text-muted-foreground focus:ring-2 focus:ring-ring"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            title="Atualizar agora"
-            className="shrink-0 hover:bg-surface-muted rounded-full"
-          >
-            {isRefreshing ? (
-              <Loader2 className="w-4 h-4 animate-spin text-accent" />
-            ) : (
-              <RefreshCw className="w-4 h-4 text-muted-foreground" />
+      {/* ---------- 1. canais */}
+      <div className="rolagem-limpa flex shrink-0 gap-1 overflow-x-auto border-b border-border px-2 pt-2">
+        {CANAIS.map((c) => (
+          <button
+            key={c.id}
+            type="button"
+            disabled={!c.pronto}
+            onClick={() => c.pronto && setCanal(c.id)}
+            title={c.pronto ? undefined : "Entra numa próxima fase"}
+            className={cn(
+              // px-2 e 12px cabem nos 320px da coluna sem rolagem. Aba
+              // que rola de lado e aba que ninguem descobre.
+              "relative shrink-0 px-2 pb-2 pt-1 text-[12px] font-semibold transition-colors",
+              !c.pronto && "cursor-not-allowed opacity-35",
+              c.pronto && canal === c.id
+                ? "text-foreground"
+                : "text-muted-foreground hover:text-foreground"
             )}
-          </Button>
-          {onNovaConversa && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onNovaConversa}
-              title="Iniciar nova conversa"
-              className="shrink-0 hover:bg-accent-soft rounded-full"
-            >
-              <MessageSquarePlus className="w-4 h-4 text-accent" />
-            </Button>
-          )}
-        </div>
-
-        {/* Filtro por responsável — equivale à coluna "Atribuído" das
-            plataformas de atendimento: é o que permite a atendente ver só
-            o que é dela e o gestor ver o que está sem dono. */}
-        <div className="flex items-center gap-1.5 mt-2.5 overflow-x-auto scrollbar-custom pb-0.5">
-          <Chip ativo={atribuicao === "todos"} onClick={() => setAtribuicao("todos")}>
-            Todos
-          </Chip>
-          <Chip
-            ativo={atribuicao === "sem-atendente"}
-            onClick={() => setAtribuicao("sem-atendente")}
-            contador={contagens.semAtendente}
           >
-            Sem atendente
-          </Chip>
-          {atendenteAtualNome && (
-            <Chip
-              ativo={atribuicao === "meus"}
-              onClick={() => setAtribuicao("meus")}
-              contador={contagens.meus}
-            >
-              Meus chats
-            </Chip>
-          )}
-        </div>
-
-        {/* Filtro por estado da conversa */}
-        <div className="flex items-center gap-1.5 mt-1.5 overflow-x-auto scrollbar-custom pb-0.5">
-          <Chip ativo={status === "todas"} onClick={() => setStatus("todas")}>
-            Todas
-          </Chip>
-          <Chip
-            ativo={status === "aguardando"}
-            onClick={() => setStatus("aguardando")}
-            contador={contagens.aguardando}
-            tom="aguardando"
-          >
-            Aguardando
-          </Chip>
-          <Chip
-            ativo={status === "atendendo"}
-            onClick={() => setStatus("atendendo")}
-            contador={contagens.atendendo}
-            tom="atendendo"
-          >
-            Em atendimento
-          </Chip>
-          <Chip
-            ativo={status === "finalizadas"}
-            onClick={() => setStatus("finalizadas")}
-            contador={contagens.finalizadas}
-          >
-            Finalizadas
-          </Chip>
-        </div>
-
-        {/* Resumo */}
-        <div className="mt-2 flex items-center justify-between text-[12px]">
-          <span className="text-muted-foreground tnum">
-            {displayedSessoes.length}
-            {temFiltro && <span className="opacity-60"> de {base.length}</span>}{" "}
-            {displayedSessoes.length === 1 ? "conversa" : "conversas"}
-          </span>
-          <span className="flex items-center gap-2">
-            {temFiltro && (
-              <button
-                type="button"
-                onClick={() => {
-                  setAtribuicao("todos");
-                  setStatus("todas");
-                }}
-                className="flex items-center gap-1 text-accent-foreground hover:underline"
-              >
-                <Filter className="w-3 h-3" />
-                Limpar filtros
-              </button>
+            {c.rotulo}
+            {canal === c.id && c.pronto && (
+              <span className="absolute inset-x-1.5 bottom-0 h-[2px] rounded-t bg-primary" />
             )}
-            {isLoading && (
-              <span className="flex items-center gap-1 text-muted-foreground">
-                <Loader2 className="w-3 h-3 animate-spin" />
-                Atualizando
-              </span>
-            )}
-          </span>
-        </div>
+          </button>
+        ))}
       </div>
 
-      <div className="flex-1 overflow-y-auto scrollbar-custom">
-        {erro && displayedSessoes.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center p-8 text-center">
-            <WifiOff className="w-10 h-10 mb-3 text-chama opacity-70" />
-            <p className="font-medium text-foreground">Não foi possível carregar</p>
-            <p className="text-sm text-muted-foreground mt-1">
-              O servidor de conversas não respondeu. Isso é falha de conexão,
-              não ausência de cliente esperando.
+      {/* ---------- 2. busca */}
+      <div className="flex shrink-0 items-center gap-1.5 px-3 pt-2.5">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Buscar por nome ou telefone"
+            className="pl-8"
+          />
+        </div>
+        <Button variant="ghost" size="icon-sm" aria-label="Atualizar" onClick={atualizar}>
+          <RefreshCw className={cn("h-4 w-4", isRefreshing && "animate-spin")} />
+        </Button>
+        {onNovaConversa && (
+          <Button variant="ghost" size="icon-sm" aria-label="Nova conversa" onClick={onNovaConversa}>
+            <MessageSquarePlus className="h-4 w-4" />
+          </Button>
+        )}
+      </div>
+
+      {/* ---------- 3. pastas + botão de filtros */}
+      <div className="flex shrink-0 items-center gap-1.5 px-3 py-2">
+        {PASTAS.map((p) => (
+          <Chip key={p} ativo={pasta === p} onClick={() => setPasta(p)} contador={contagens.pastas[p]}>
+            {ROTULO_PASTA[p]}
+          </Chip>
+        ))}
+        <button
+          type="button"
+          onClick={() => setAbrirFiltros((v) => !v)}
+          aria-label="Filtros"
+          className={cn(
+            "foco-anel ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[12px] font-medium transition-colors",
+            filtrosAtivos
+              ? "bg-accent text-white"
+              : "text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+          )}
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          {filtrosAtivos > 0 && <span className="tnum">{filtrosAtivos}</span>}
+        </button>
+      </div>
+
+      {/* ---------- 4. filtros, só quando pedidos */}
+      {abrirFiltros && (
+        <div className="shrink-0 space-y-2.5 border-y border-border bg-background/40 px-3 py-3">
+          <div>
+            <p className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+              Responsável
             </p>
-            <Button variant="outline" size="sm" className="mt-3" onClick={onRefetch}>
-              <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+            <div className="flex flex-wrap gap-1.5">
+              <Chip ativo={atribuicao === "todos"} onClick={() => setAtribuicao("todos")}>
+                Todas
+              </Chip>
+              <Chip
+                ativo={atribuicao === "sem-dono"}
+                onClick={() => setAtribuicao("sem-dono")}
+                contador={contagens.semDono}
+              >
+                Sem dono
+              </Chip>
+              <Chip
+                ativo={atribuicao === "meus"}
+                onClick={() => setAtribuicao("meus")}
+                contador={contagens.meus}
+              >
+                Minhas
+              </Chip>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+              Situação
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <Chip ativo={status === "todas"} onClick={() => setStatus("todas")}>
+                Todas
+              </Chip>
+              <Chip
+                ativo={status === "aguardando"}
+                onClick={() => setStatus("aguardando")}
+                contador={contagens.aguardando}
+              >
+                Aguardando
+              </Chip>
+              <Chip ativo={status === "atendendo"} onClick={() => setStatus("atendendo")}>
+                Em atendimento
+              </Chip>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+              Quem responde
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              <Chip ativo={modo === "todos"} onClick={() => setModo("todos")}>
+                Todos
+              </Chip>
+              <Chip ativo={modo === "peper"} onClick={() => setModo("peper")}>
+                <Bot className="h-3 w-3" />
+                Peper
+              </Chip>
+              <Chip ativo={modo === "manual"} onClick={() => setModo("manual")}>
+                Manual
+              </Chip>
+            </div>
+          </div>
+
+          {emUso.length > 0 && (
+            <div>
+              <p className="mb-1 text-[10.5px] font-bold uppercase tracking-wide text-muted-foreground">
+                Etiqueta
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                <Chip ativo={!etiquetaFiltro} onClick={() => setEtiquetaFiltro(null)}>
+                  Todas
+                </Chip>
+                {emUso.map((e) => (
+                  <button
+                    key={e.id}
+                    type="button"
+                    onClick={() => setEtiquetaFiltro(etiquetaFiltro === e.id ? null : e.id)}
+                    style={
+                      etiquetaFiltro === e.id
+                        ? { background: e.hex, borderColor: e.hex, color: "#fff" }
+                        : { borderColor: e.hex, color: e.hex }
+                    }
+                    className="shrink-0 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors"
+                  >
+                    {e.nome}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex items-center gap-2 pt-0.5">
+            {filtrosAtivos > 0 && (
+              <Button variant="ghost" size="sm" onClick={limpar}>
+                <X className="mr-1 h-3.5 w-3.5" />
+                Limpar
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" className="ml-auto" onClick={() => setAbrirFiltros(false)}>
+              Fechar
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- contagem */}
+      <div className="shrink-0 px-3 pb-1.5 text-[11.5px] text-muted-foreground">
+        {visiveis.length} {visiveis.length === 1 ? "conversa" : "conversas"}
+        {filtrosAtivos > 0 && <span className="opacity-60"> de {daPasta.length}</span>}
+      </div>
+
+      {/* ---------- lista */}
+      <div className="scrollbar-custom min-h-0 flex-1 overflow-y-auto">
+        {erro ? (
+          <div className="flex flex-col items-center justify-center p-8 text-center">
+            <WifiOff className="mb-3 h-8 w-8 text-destructive opacity-70" />
+            <p className="text-[13.5px] font-semibold text-foreground">Não consegui carregar</p>
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              A lista está vazia por falha de conexão, não por falta de conversa.
+            </p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={atualizar}>
               Tentar de novo
             </Button>
           </div>
-        ) : isLoading && displayedSessoes.length === 0 ? (
-          <div className="flex items-center justify-center h-full">
-            <div className="text-center text-muted-foreground">
-              <Loader2 className="w-8 h-8 mx-auto mb-3 animate-spin opacity-40" />
-              <p className="text-sm">Carregando conversas...</p>
-            </div>
+        ) : isLoading ? (
+          <div className="flex items-center justify-center gap-2 p-8 text-[13px] text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Carregando…
           </div>
-        ) : displayedSessoes.length === 0 ? (
-          <div className="h-full flex flex-col items-center justify-center text-muted-foreground p-8">
-            <Users className="w-12 h-12 mb-4 opacity-30" />
-            <p className="text-center font-medium">
-              {temFiltro ? "Nada neste filtro" : "Nenhuma conversa"}
+        ) : visiveis.length === 0 ? (
+          <div className="flex flex-col items-center justify-center p-8 text-center">
+            <Inbox className="mb-3 h-8 w-8 text-muted-foreground opacity-40" />
+            <p className="text-[13.5px] font-semibold text-foreground">
+              {filtrosAtivos > 0 ? "Nada neste filtro" : `Nada em ${ROTULO_PASTA[pasta]}`}
             </p>
-            <p className="text-sm text-center">
-              {temFiltro ? "Tente limpar os filtros acima" : "Aguarde novas interações"}
+            <p className="mt-1 text-[12px] text-muted-foreground">
+              {filtrosAtivos > 0 ? "Tente limpar os filtros." : "Aguarde novas interações."}
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-border">
-            {displayedSessoes.map((sessao) => (
+          <div className="divide-y divide-border/60">
+            {visiveis.map((s) => (
               <SessaoCard
-                key={sessao.id}
-                sessao={sessao}
-                isActive={sessaoSelecionada?.id === sessao.id}
-                onClick={() => onSelectSessao(sessao)}
-                atendenteNome={sessaoAtendenteMap.get(sessao.id)}
+                key={s.id}
+                sessao={{ ...s, dono: donoDe(s) }}
+                etiquetas={etiquetasDe(s)}
+                isActive={sessaoSelecionada?.id === s.id}
+                // O dono resolvido vai junto na selecao. Mandar o objeto
+                // cru fazia a barra da conversa dizer "Sem dono" e
+                // oferecer "Pegar" numa conversa que ja era de alguem -
+                // exatamente o atropelo que a atribuicao existe para
+                // evitar.
+                onClick={() => onSelectSessao({ ...s, dono: donoDe(s) })}
               />
             ))}
           </div>

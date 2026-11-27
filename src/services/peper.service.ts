@@ -6,6 +6,7 @@
 import { whatsappApi } from "./api/client";
 import type {
   AcaoPalavra,
+  RespostaBase,
   RespostaCuradoria,
   RespostaFicha,
   RespostaPalavras,
@@ -100,4 +101,28 @@ export async function descartarCuradoria(
 export async function resumoCuradoria(): Promise<any> {
   const { data } = await whatsappApi.get("/curadoria/resumo");
   return data;
+}
+
+// --------------------------------------------------- Base de conhecimento
+
+export async function listarBase(ativo = true, limite = 100): Promise<RespostaBase> {
+  const { data } = await whatsappApi.get<RespostaBase>("/curadoria/base", {
+    params: { ativo, limite },
+  });
+  return data;
+}
+
+/** Tira de circulação na hora, sem apagar. É o desfazer do sistema. */
+export async function desativarBase(id: string, por: string): Promise<void> {
+  await whatsappApi.post(`/curadoria/base/${id}/desativar`, { por });
+}
+
+/** Volta a valer, com a validade de 90 dias reiniciada. */
+export async function reativarBase(id: string, por: string): Promise<void> {
+  await whatsappApi.post(`/curadoria/base/${id}/reativar`, { por });
+}
+
+/** Apaga de vez. Sem volta — para o que nunca deveria ter entrado. */
+export async function removerBase(id: string): Promise<void> {
+  await whatsappApi.delete(`/curadoria/base/${id}`);
 }

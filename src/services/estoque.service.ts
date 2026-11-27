@@ -2,8 +2,9 @@ import { api } from './api/client';
 import { ProdutoEstoque, ReposicaoResponse, FiltrosReposicao } from '../types/estoque.types';
 import { calcularEstoqueDisponivel } from '../utils/estoqueCalculos';
 import { iniciarLiveUpdates, LiveUpdatesHandle, EstadoLive } from './liveUpdates';
+import { API_ESTOQUE, API_ESTOQUE_BASE } from "./api/hosts";
 
-const ESTOQUE_API_URL = 'https://api.nowlords.com.br/estoque';
+const ESTOQUE_API_URL = API_ESTOQUE_BASE;
 
 let cacheProdutos: ProdutoEstoque[] | null = null;
 let cacheTimestamp: number = 0;

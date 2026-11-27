@@ -13,6 +13,7 @@ import EstoqueMinimo from "../pages/EstoqueMinimo";
 import Contagem from "../pages/Contagem";
 import Metricas from "../pages/Metricas";
 import Peper from "../pages/Peper";
+import Etiquetas from "../pages/Etiquetas";
 import Login from "../pages/Login";
 
 export const router = createBrowserRouter([
@@ -110,6 +111,18 @@ export const router = createBrowserRouter([
               {
                 index: true,
                 element: <Peper />,
+              },
+            ],
+          },
+          {
+            // Etiquetas usam a permissao de conversas: quem atende sugere,
+            // e a tela mostra os botoes de aprovar so para admin.
+            path: "etiquetas",
+            element: <AuthGuard requiredPermission="conversas" />,
+            children: [
+              {
+                index: true,
+                element: <Etiquetas />,
               },
             ],
           },

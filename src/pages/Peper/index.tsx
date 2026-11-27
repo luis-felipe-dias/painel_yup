@@ -15,11 +15,14 @@ import {
   Save,
   ShieldAlert,
   Store,
+  Users,
+  Power,
   Trash2,
   X,
 } from "lucide-react";
 
 import { cn } from "../../utils/cn";
+import { AbaAtendimento } from "./AbaAtendimento";
 import { useAuth } from "../../contexts/AuthContext";
 import { useToast } from "../../hooks/useToast";
 import { Button } from "../../components/ui/Button";
@@ -29,15 +32,18 @@ import {
   EXPLICA_ACAO,
   PESO_ACAO,
   ROTULO_ACAO,
-  ROTULO_STATUS,
+  ROTULO_VISAO,
+  ehBase,
   type AcaoPalavra,
   type CampoFicha,
+  type ItemBase,
   type ItemCuradoria,
   type RegraPalavra,
   type RespostaFicha,
   type RespostaPalavras,
   type RespostaTeste,
   type StatusCuradoria,
+  type VisaoCuradoria,
 } from "../../types/peper.types";
 
 /**
@@ -56,10 +62,11 @@ import {
  * Palavras terceiro: é a rede de proteção, mexida de vez em quando.
  */
 
-type Aba = "ficha" | "curadoria" | "palavras";
+type Aba = "ficha" | "atendimento" | "curadoria" | "palavras";
 
 const ABAS: { id: Aba; rotulo: string; icone: any }[] = [
   { id: "ficha", rotulo: "Ficha da loja", icone: Store },
+  { id: "atendimento", rotulo: "Quem ela atende", icone: Users },
   { id: "curadoria", rotulo: "Curadoria", icone: ListChecks },
   { id: "palavras", rotulo: "Palavras", icone: ShieldAlert },
 ];
@@ -230,6 +237,10 @@ function AbaFicha({ por }: { por: string }) {
                   </span>
                 )}
               </div>
+              {/* max-w-xl: um campo de 760px para digitar "(33) 3331-8882"
+                  obriga o olho a varrer a tela inteira para ler tres
+                  palavras. Linha de leitura curta e o que faz formulario
+                  parecer organizado. */}
               <Input
                 id={`ficha-${campo.chave}`}
                 value={valor}
@@ -237,7 +248,7 @@ function AbaFicha({ por }: { por: string }) {
                 onChange={(e) =>
                   setRascunho((r) => ({ ...r, [campo.chave]: e.target.value }))
                 }
-                className={cn(alterado && "border-brincadeira")}
+                className={cn("max-w-xl", alterado && "border-brincadeira")}
               />
               {campo.dica && (
                 <p className="text-[11.5px] leading-snug text-muted-foreground">
@@ -286,8 +297,9 @@ function AbaFicha({ por }: { por: string }) {
 
 function AbaCuradoria({ por }: { por: string }) {
   const { showToast } = useToast();
-  const [status, setStatus] = useState<StatusCuradoria>("pendente");
+  const [visao, setVisao] = useState<VisaoCuradoria>("pendente");
   const [itens, setItens] = useState<ItemCuradoria[]>([]);
+  const [base, setBase] = useState<ItemBase[]>([]);
   const [total, setTotal] = useState(0);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
@@ -295,13 +307,19 @@ function AbaCuradoria({ por }: { por: string }) {
   const [texto, setTexto] = useState("");
   const [ocupado, setOcupado] = useState<string | null>(null);
 
-  const buscar = useCallback(async (qual: StatusCuradoria) => {
+  const buscar = useCallback(async (qual: VisaoCuradoria) => {
     setCarregando(true);
     setErro("");
     try {
-      const r = await peper.listarCuradoria(qual, 30);
-      setItens(r.itens);
-      setTotal(r.total);
+      if (ehBase(qual)) {
+        const r = await peper.listarBase(qual === "base_ativa", 100);
+        setBase(r.itens);
+        setTotal(r.total);
+      } else {
+        const r = await peper.listarCuradoria(qual as StatusCuradoria, 30);
+        setItens(r.itens);
+        setTotal(r.total);
+      }
     } catch (e: any) {
       setErro(e?.message || "Não consegui falar com o bot.");
     } finally {
@@ -310,8 +328,8 @@ function AbaCuradoria({ por }: { por: string }) {
   }, []);
 
   useEffect(() => {
-    buscar(status);
-  }, [status, buscar]);
+    buscar(visao);
+  }, [visao, buscar]);
 
   const decidir = async (item: ItemCuradoria, aprovar: boolean) => {
     setOcupado(item.id);
@@ -319,7 +337,7 @@ function AbaCuradoria({ por }: { por: string }) {
       if (aprovar) {
         const final = editando === item.id ? texto.trim() : undefined;
         await peper.aprovarCuradoria(item.id, por, final || undefined);
-        showToast("Aprovada. Ela já responde assim.", "success");
+        showToast("Aprovada. Dá para desfazer em \u201cValendo agora\u201d.", "success");
       } else {
         await peper.descartarCuradoria(item.id, por);
         showToast("Descartada.", "info");
@@ -336,31 +354,79 @@ function AbaCuradoria({ por }: { por: string }) {
     }
   };
 
-  const chaves = Object.keys(ROTULO_STATUS) as StatusCuradoria[];
+  const mexerNaBase = async (
+    item: ItemBase,
+    acao: "desativar" | "reativar" | "remover"
+  ) => {
+    if (acao === "remover" && !window.confirm(
+      `Apagar de vez a resposta de "${item.pergunta}"?\n\nIsso não tem volta. ` +
+      `Se for só "não vale por enquanto", use Tirar de uso.`
+    )) return;
+
+    setOcupado(item.id);
+    try {
+      if (acao === "desativar") {
+        await peper.desativarBase(item.id, por);
+        showToast("Fora de uso. Ela para de responder assim agora.", "info");
+      } else if (acao === "reativar") {
+        await peper.reativarBase(item.id, por);
+        showToast("Voltou a valer, com mais 90 dias.", "success");
+      } else {
+        await peper.removerBase(item.id);
+        showToast("Apagada.", "info");
+      }
+      setBase((lista) => lista.filter((i) => i.id !== item.id));
+      setTotal((t) => Math.max(0, t - 1));
+    } catch (e: any) {
+      showToast(e?.message || "Não consegui aplicar a mudança.", "error");
+    } finally {
+      setOcupado(null);
+    }
+  };
+
+  const visoes: VisaoCuradoria[] = [
+    "pendente",
+    "bloqueado_preco",
+    "base_ativa",
+    "base_inativa",
+    "descartada",
+  ];
+  const naBase = ehBase(visao);
 
   return (
     <div className="space-y-4">
       <Aviso tom="info">
-        Cada item é uma pergunta que a Peper respondeu sozinha. Aprovar guarda a
-        resposta na base dela — a próxima pessoa que perguntar o mesmo recebe
-        isso, sem gastar IA. Descartar só apaga o registro, não desfaz nada que
-        já foi enviado.
+        {naBase ? (
+          <>
+            Isto é o que a Peper já sabe de cor — responde sem gastar IA.
+            Aprovar nunca é definitivo: <strong>tirar de uso</strong> para
+            quando não vale agora (guarda o histórico e dá para voltar), e{" "}
+            <strong>apagar</strong> para o que nunca deveria ter entrado.
+          </>
+        ) : (
+          <>
+            Cada item é uma pergunta que a Peper respondeu sozinha. Aprovar guarda
+            a resposta na base dela — a próxima pessoa que perguntar o mesmo recebe
+            isso, sem gastar IA. Mudou de ideia depois? Em{" "}
+            <strong>Valendo agora</strong> dá para tirar de uso ou apagar.
+          </>
+        )}
       </Aviso>
 
       <div className="faixa-chips scrollbar-custom flex gap-2 overflow-x-auto">
-        {chaves.map((s) => (
+        {visoes.map((v) => (
           <button
-            key={s}
+            key={v}
             type="button"
-            onClick={() => setStatus(s)}
+            onClick={() => setVisao(v)}
             className={cn(
               "foco-anel shrink-0 rounded-full px-3 py-1.5 text-[12.5px] font-medium transition-colors",
-              s === status
+              v === visao
                 ? "bg-primary text-primary-foreground"
                 : "bg-surface-muted text-muted-foreground hover:text-foreground"
             )}
           >
-            {ROTULO_STATUS[s]}
+            {ROTULO_VISAO[v]}
           </button>
         ))}
         <Button
@@ -368,7 +434,7 @@ function AbaCuradoria({ por }: { por: string }) {
           size="icon-sm"
           className="ml-auto shrink-0"
           aria-label="Atualizar"
-          onClick={() => buscar(status)}
+          onClick={() => buscar(visao)}
         >
           <RefreshCw className="h-4 w-4" />
         </Button>
@@ -378,12 +444,82 @@ function AbaCuradoria({ por }: { por: string }) {
 
       {carregando ? (
         <Carregando />
+      ) : naBase ? (
+        base.length === 0 ? (
+          <Vazio
+            texto={
+              visao === "base_ativa"
+                ? "Ela ainda não sabe nada de cor. Aprove itens em Para revisar."
+                : "Nada fora de uso."
+            }
+          />
+        ) : (
+          <>
+            <p className="text-[12px] text-muted-foreground">
+              {base.length} de {total}.
+            </p>
+            <div className="space-y-3">
+              {base.map((item) => (
+                <div key={item.id} className="rounded-md border border-border bg-surface p-3.5">
+                  <p className="text-[13.5px] font-semibold leading-snug text-foreground">
+                    {item.pergunta}
+                  </p>
+                  <p className="mb-2 mt-1 whitespace-pre-wrap text-[13px] leading-relaxed text-muted-foreground">
+                    {item.resposta}
+                  </p>
+                  <p className="mb-3 text-[11px] text-muted-foreground">
+                    {item.aprovado_por} · {item.aprovado_em} ·{" "}
+                    {item.usos === 0
+                      ? "nunca usada"
+                      : item.usos === 1
+                      ? "usada 1 vez"
+                      : `usada ${item.usos} vezes`}
+                    {item.corrigido && " · corrigida antes de aprovar"}
+                  </p>
+
+                  <div className="flex flex-wrap gap-2">
+                    {visao === "base_ativa" ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={ocupado === item.id}
+                        onClick={() => mexerNaBase(item, "desativar")}
+                      >
+                        <Ban className="mr-1.5 h-4 w-4" />
+                        Tirar de uso
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={ocupado === item.id}
+                        onClick={() => mexerNaBase(item, "reativar")}
+                      >
+                        <Power className="mr-1.5 h-4 w-4" />
+                        Voltar a valer
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-muted-foreground hover:text-destructive"
+                      disabled={ocupado === item.id}
+                      onClick={() => mexerNaBase(item, "remover")}
+                    >
+                      <Trash2 className="mr-1.5 h-4 w-4" />
+                      Apagar
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )
       ) : itens.length === 0 ? (
         <Vazio
           texto={
-            status === "pendente"
+            visao === "pendente"
               ? "Nada para revisar. Fila limpa."
-              : `Nenhum item em "${ROTULO_STATUS[status]}".`
+              : `Nenhum item em "${ROTULO_VISAO[visao]}".`
           }
         />
       ) : (
@@ -423,7 +559,7 @@ function AbaCuradoria({ por }: { por: string }) {
                   </p>
                 )}
 
-                {status === "pendente" || status === "bloqueado_preco" ? (
+                {visao === "pendente" || visao === "bloqueado_preco" ? (
                   <div className="flex flex-wrap gap-2">
                     <Button
                       size="sm"
@@ -605,6 +741,7 @@ function AbaPalavras({ por }: { por: string }) {
         <div className="space-y-3">
           <Input
             value={form.termo}
+            className="max-w-xl"
             placeholder="Palavra ou frase, ex.: desconto especial"
             onChange={(e) => setForm((f) => ({ ...f, termo: e.target.value }))}
           />
@@ -645,6 +782,7 @@ function AbaPalavras({ por }: { por: string }) {
 
           <Input
             value={form.motivo}
+            className="max-w-xl"
             placeholder="Motivo (opcional) — aparece no log quando pegar"
             onChange={(e) => setForm((f) => ({ ...f, motivo: e.target.value }))}
           />
@@ -830,8 +968,12 @@ export default function Peper() {
   const por = usuario?.nome || "Atendente";
   const [aba, setAba] = useState<Aba>("ficha");
 
+  // O <main> do RootLayout e overflow-hidden de proposito: cada pagina
+  // manda no proprio scroll. Sem este wrapper a pagina nasce cortada na
+  // altura da tela e nao desce — foi o que aconteceu aqui.
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 pb-10 pt-4 md:pt-6">
+    <div className="scrollbar-custom h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-3xl px-4 pb-16 pt-4 md:pt-6">
       <header className="mb-4">
         <h1 className="text-[19px] font-bold text-foreground">Peper</h1>
         <p className="text-[12.5px] text-muted-foreground">
@@ -864,8 +1006,10 @@ export default function Peper() {
       </div>
 
       {aba === "ficha" && <AbaFicha por={por} />}
+      {aba === "atendimento" && <AbaAtendimento por={por} />}
       {aba === "curadoria" && <AbaCuradoria por={por} />}
       {aba === "palavras" && <AbaPalavras por={por} />}
+      </div>
     </div>
   );
 }

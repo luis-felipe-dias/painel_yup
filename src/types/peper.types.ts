@@ -110,3 +110,43 @@ export const ROTULO_STATUS: Record<StatusCuradoria, string> = {
   aprovada: "Aprovadas",
   descartada: "Descartadas",
 };
+
+// --------------------------------------------------- Base (o que ela usa)
+
+/**
+ * Aprovar não é definitivo. Uma resposta aprovada pode envelhecer, estar
+ * errada, ou ter sido aprovada no susto — e então precisa sair. Por isso
+ * a base aparece junto com a fila, e não numa tela escondida.
+ */
+export interface ItemBase {
+  id: string;
+  pergunta: string;
+  resposta: string;
+  aprovado_por: string;
+  aprovado_em: string;
+  revalidar_em: string;
+  usos: number;
+  corrigido: boolean;
+}
+
+export interface RespostaBase {
+  sucesso: boolean;
+  total: number;
+  itens: ItemBase[];
+}
+
+/** O que a aba Curadoria está mostrando: fila de candidatos ou base ativa. */
+export type VisaoCuradoria = StatusCuradoria | "base_ativa" | "base_inativa";
+
+export const ROTULO_VISAO: Record<VisaoCuradoria, string> = {
+  pendente: "Para revisar",
+  bloqueado_preco: "Travadas por preço",
+  aprovada: "Aprovadas",
+  descartada: "Descartadas",
+  base_ativa: "Valendo agora",
+  base_inativa: "Fora de uso",
+};
+
+export function ehBase(v: VisaoCuradoria): boolean {
+  return v === "base_ativa" || v === "base_inativa";
+}

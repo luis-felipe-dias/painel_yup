@@ -13,6 +13,13 @@ interface ApiSessao {
   is_group?: boolean;
   iniciada_por_atendente?: boolean;
   aguardando_desde?: string | null;
+  contato_id?: string | null;
+  foto_url?: string | null;
+  atendimento?: string;
+  etiquetas?: string[];
+  dono?: string | null;
+  posse_expira_em?: string | null;
+  pasta?: string;
   [key: string]: any;
 }
 
@@ -61,6 +68,13 @@ export function adaptSessao(apiSessao: ApiSessao): Sessao {
     isGroup: apiSessao.is_group || false,
     iniciadaPorAtendente: apiSessao.iniciada_por_atendente || false,
     aguardandoDesde: apiSessao.aguardando_desde || null,
+    contatoId: apiSessao.contato_id ?? null,
+    fotoUrl: apiSessao.foto_url ?? null,
+    atendimento: apiSessao.atendimento === "peper" ? "peper" : "manual",
+    etiquetas: apiSessao.etiquetas || [],
+    dono: apiSessao.dono ?? null,
+    posseExpiraEm: apiSessao.posse_expira_em ?? null,
+    pasta: apiSessao.pasta || "entrada",
   };
 }
 

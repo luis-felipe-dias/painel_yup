@@ -3,16 +3,20 @@ import { getTempoEspera } from "../../../services/sessoes.service";
 import { cn } from "../../../utils/cn";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { Phone, Tag, AlertCircle, CheckCircle, XCircle, User, Users } from "lucide-react";
+import { Phone, AlertCircle, CheckCircle, XCircle, User, Users, Bot } from "lucide-react";
 
 interface SessaoCardProps {
   sessao: Sessao;
+  /** Etiquetas do contato, ja resolvidas (id -> nome/cor) pela lista.
+   *  Vem de fora porque resolver dentro do card faria uma busca por
+   *  linha; a lista busca uma vez e distribui. */
+  etiquetas?: { id: string; nome: string; hex: string; status: string }[];
   isActive: boolean;
   onClick: () => void;
   atendenteNome?: string;
 }
 
-export function SessaoCard({ sessao, isActive, onClick, atendenteNome }: SessaoCardProps) {
+export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas = [] }: SessaoCardProps) {
   // Dois relógios com significados diferentes, lado a lado:
   // - Badge (canto direito): tempo desde que a SESSÃO foi aberta
   //   (aguardandoDesde quando está aguardando atendente - é quando o
@@ -110,7 +114,26 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome }: SessaoC
               skin.avatar
             )}
           >
-            {sessao.isGroup ? <Users className="w-5 h-5" /> : sessao.nome.charAt(0).toUpperCase()}
+            {/* Foto quando existe; inicial quando nao. Quem conversa pela
+                API oficial da Meta nunca tem foto - de la vem so nome e
+                wa_id - entao a inicial e o estado normal, nao uma falha.
+                `onError` cobre o link vencido: a Z-API derruba a URL em
+                48h e imagem quebrada e pior que inicial. */}
+            {sessao.isGroup ? (
+              <Users className="w-5 h-5" />
+            ) : sessao.fotoUrl ? (
+              <img
+                src={sessao.fotoUrl}
+                alt=""
+                loading="lazy"
+                onError={(ev) => {
+                  (ev.currentTarget as HTMLImageElement).style.display = "none";
+                }}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              sessao.nome.charAt(0).toUpperCase()
+            )}
           </div>
 
           {/* Contador de não lidas, no padrão que todo mundo já conhece de
@@ -132,24 +155,65 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome }: SessaoC
           <div className="flex items-center justify-between gap-2">
             <span
               className={cn(
-                "font-semibold text-[15px] truncate",
+                "font-semibold text-[15px] truncate flex items-center gap-1.5",
                 estado === "finalizada" ? "text-muted-foreground" : "text-foreground"
               )}
             >
-              {sessao.nome}
+              {/* QUEM RESPONDE ESTE CONTATO.
+                  A proposta original era uma faixa na borda esquerda, mas
+                  aquele lugar ja e do STATUS da conversa (aguardando /
+                  aberta / finalizada), que e informacao mais urgente para
+                  quem atende. Duas faixas no mesmo lugar nao se leem.
+                  Entao o modo vira um sinal pequeno ao lado do nome.
+
+                  So o contato da Peper e marcado: hoje ele e a minoria.
+                  A cor marca a excecao, nao o robo - quando a maioria
+                  virar Peper, o destaque troca de lado. */}
+              {sessao.atendimento === "peper" && (
+                <Bot
+                  className="w-3.5 h-3.5 shrink-0 text-brincadeira"
+                  aria-label="A Peper responde este contato"
+                />
+              )}
+              <span className="truncate">{sessao.nome}</span>
             </span>
 
             <div className="flex items-center gap-2 shrink-0">
+              {sessao.dono && (
+                <span
+                  title={`Conversa de ${sessao.dono}`}
+                  className="max-w-[72px] truncate rounded-full bg-surface-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground"
+                >
+                  {sessao.dono}
+                </span>
+              )}
               <span className="text-[12px] text-muted-foreground">{getUltimaInteracao()}</span>
-              <span
-                className={cn(
-                  "tnum text-[11px] px-2 py-0.5 rounded-full font-semibold",
-                  skin.badge
-                )}
-                title="Tempo desde que o cliente entrou na fila"
-              >
-                {getTempoEsperaLabel()}
-              </span>
+              {/* O relogio de espera so vira ALERTA quando ha o que alertar.
+                  Antes isto era uma pilula vermelha cheia em TODA conversa
+                  aguardando, inclusive uma parada ha 14 dias: "334h 38m" em
+                  vermelho forte, do lado de "Aguardando atendente" tambem em
+                  vermelho, no mesmo card. Duas vezes a mesma informacao, no
+                  tom mais alto que a tela tem. Quando tudo grita, nada e
+                  urgente.
+
+                  Agora sao tres faixas: ate 30 min, so texto; de 30 min a
+                  24 h, fundo colorido (e o que da para resolver hoje);
+                  acima de 24 h o numero some, porque o "ha 14 dias" ao
+                  lado ja diz tudo e "334h 38m" nao e acionavel - conversa
+                  parada ha duas semanas e abandono, nao urgencia. */}
+              {tempoEspera < 1440 && (
+                <span
+                  className={cn(
+                    "tnum rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                    estado === "aguardando" && tempoEspera >= 30
+                      ? skin.badge
+                      : "text-muted-foreground"
+                  )}
+                  title="Tempo desde que o cliente entrou na fila"
+                >
+                  {getTempoEsperaLabel()}
+                </span>
+              )}
             </div>
           </div>
 
@@ -159,6 +223,32 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome }: SessaoC
             <span className="truncate">{sessao.telefone}</span>
           </div>
 
+          {/* Linha 2b — ETIQUETAS do contato.
+              O Pablo pediu: a etiqueta tem que aparecer na lista, nao so
+              dentro da ficha. E o que permite bater o olho e saber que
+              aquele e um orcamento, uma troca ou um curriculo sem abrir. */}
+          {etiquetas.length > 0 && (
+            <div className="mt-1 flex flex-wrap items-center gap-1">
+              {etiquetas.slice(0, 3).map((e) => (
+                <span
+                  key={e.id}
+                  style={{ borderColor: e.hex, color: e.hex }}
+                  className={cn(
+                    "inline-flex items-center rounded-full border px-1.5 py-[1px] text-[10.5px] font-medium leading-tight",
+                    e.status === "sugerida" && "border-dashed"
+                  )}
+                >
+                  {e.nome}
+                </span>
+              ))}
+              {etiquetas.length > 3 && (
+                <span className="text-[10.5px] text-muted-foreground">
+                  +{etiquetas.length - 3}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Linha 3 — status, setor, atendente, marcadores */}
           <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-1.5">
             <span className={cn("flex items-center gap-1.5 text-[12.5px] font-medium", skin.ink)}>
@@ -166,9 +256,12 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome }: SessaoC
               {rotuloStatus}
             </span>
 
+            {/* SETOR nao e etiqueta. Antes os dois usavam o mesmo chip
+                cinza com icone de etiqueta, entao "atendimento" (o setor)
+                parecia um rotulo que alguem colou no cliente. Agora o
+                setor e texto simples; etiqueta e chip colorido. */}
             {sessao.setorResponsavel && (
-              <span className="flex items-center gap-1 text-[12px] text-muted-foreground bg-surface-muted px-2 py-0.5 rounded-full">
-                <Tag className="w-3 h-3" />
+              <span className="text-[12px] text-muted-foreground">
                 {sessao.setorResponsavel}
               </span>
             )}

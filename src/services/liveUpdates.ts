@@ -1,6 +1,7 @@
 import { api } from './api/client';
+import { API_ESTOQUE, API_ESTOQUE_BASE } from "./api/hosts";
 
-const ESTOQUE_API_URL = 'https://api.nowlords.com.br/estoque';
+const ESTOQUE_API_URL = API_ESTOQUE_BASE;
 
 export interface LiveUpdatesHandle {
   parar: () => void;

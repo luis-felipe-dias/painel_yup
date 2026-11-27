@@ -2,6 +2,7 @@ import { api } from './api/client';
 import { ProdutoCatalogo, FiltrosCatalogo } from '../types/catalogo.types';
 import { calcularEstoqueDisponivel } from '../utils/estoqueCalculos';
 import { iniciarLiveUpdates, LiveUpdatesHandle } from './liveUpdates';
+import { API_ESTOQUE, API_ESTOQUE_BASE } from "./api/hosts";
 
 /**
  * Serviço único do catálogo completo (/estoque/produtos) - compartilhado
@@ -10,7 +11,7 @@ import { iniciarLiveUpdates, LiveUpdatesHandle } from './liveUpdates';
  * a outra reaproveita o cache; e um só poll de atualização em tempo real
  * (webhook do Tiny) alimenta as duas.
  */
-const CATALOGO_API_URL = 'https://api.nowlords.com.br/estoque/produtos';
+const CATALOGO_API_URL = `${API_ESTOQUE_BASE}/produtos`;
 
 let cacheProdutos: ProdutoCatalogo[] | null = null;
 let cacheTimestamp = 0;
@@ -164,7 +165,7 @@ export const catalogoService = {
       // rota é GET, não POST (era um bug real nos dois serviços antigos -
       // compras.service.ts e estoqueMinimo.service.ts chamavam com POST e
       // provavelmente sempre levavam 405 do backend)
-      const url = `https://api.nowlords.com.br/estoque/tiny/sincronizar/${codigo}`;
+      const url = `${API_ESTOQUE_BASE}/tiny/sincronizar/${codigo}`;
       const response = await api.get(url);
       if (response.status === 200 || response.status === 201) {
         console.log(`✅ Produto ${codigo} sincronizado com sucesso`);
@@ -184,7 +185,7 @@ export const catalogoService = {
     estoqueMinimoGeral: number
   ): Promise<boolean> {
     try {
-      const url = `https://api.nowlords.com.br/estoque/produtos/estoque-minimo/${codigo}`;
+      const url = `${API_ESTOQUE_BASE}/produtos/estoque-minimo/${codigo}`;
       const params = new URLSearchParams({
         estoque_minimo: String(estoqueMinimo),
         estoque_minimo_volta_as_aulas: String(estoqueMinimoVoltaAsAulas),
@@ -204,7 +205,7 @@ export const catalogoService = {
 
   async inativarProduto(codigo: string): Promise<boolean> {
     try {
-      const url = `https://api.nowlords.com.br/estoque/produtos/inativar/${codigo}`;
+      const url = `${API_ESTOQUE_BASE}/produtos/inativar/${codigo}`;
       const response = await api.post(url);
       if (response.status === 200 || response.status === 201) {
         console.log(`✅ Produto ${codigo} inativado`);

@@ -15,11 +15,14 @@ export default defineConfig({
     host: true,
     proxy: {
       '/auth': {
-        target: 'http://localhost:3000',
+        target: process.env.VITE_API_PAINEL_URL || 'http://localhost:3000',
         changeOrigin: true,
       },
+      // Proxy só do servidor de desenvolvimento. Lê do .env para não
+      // repetir endereço em mais um lugar — era por isso que trocar de
+      // domínio exigia caçar string em seis arquivos.
       '/human': {
-        target: 'http://2.25.147.117:8081',
+        target: process.env.VITE_API_WHATSAPP_URL || 'https://peper.grupoyup.com.br',
         changeOrigin: true,
       }
     }

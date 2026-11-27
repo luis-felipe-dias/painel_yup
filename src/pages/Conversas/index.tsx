@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from "react";
+import { PainelContato } from "./components/PainelContato";
+import { FaixaAtendimento } from "./components/BarraConversa";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SessaoList } from "./components/SessaoList";
 import { ConversaWindow } from "./components/ConversaWindow";
@@ -11,7 +13,7 @@ import { useToast } from "../../hooks/useToast";
 import { useAuth } from "../../contexts/AuthContext";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { cn } from "../../utils/cn";
-import { MessageSquare, Shield } from "lucide-react";
+import { MessageSquare, Shield, X } from "lucide-react";
 
 export default function Conversas() {
   const [sessaoSelecionada, setSessaoSelecionada] = useState<Sessao | null>(null);
@@ -22,6 +24,9 @@ export default function Conversas() {
   const [sessaoAtendenteMap, setSessaoAtendenteMap] = useState<Map<string, string>>(new Map());
   const [isOpening, setIsOpening] = useState(false);
   const [showNovaConversaModal, setShowNovaConversaModal] = useState(false);
+  // Painel do contato no estreito. Acima de 1280px ele e coluna fixa e
+  // este estado nao e usado - ver o bloco das duas renderizacoes.
+  const [contatoAberto, setContatoAberto] = useState(false);
   
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -227,21 +232,40 @@ export default function Conversas() {
         // do seu conteúdo (nome/mensagens longas). Isso fazia o painel de
         // conversa ficar largo demais no mobile e cortar o cabeçalho e as
         // bolhas de mensagem na borda da tela em vez de truncar/quebrar.
-        <div className="flex-1 h-full min-w-0">
+        <div className="flex-1 h-full min-w-0 flex flex-col">
           {sessaoSelecionada ? (
+            <>
+            {/* Estado do atendimento numa faixa propria, acima da
+                conversa. Tentei espalhar isto dentro do cabecalho e ficou
+                pior: o selo quebrava sobre o botao e as acoes viraram
+                icones mudos. */}
+            <FaixaAtendimento
+              sessaoId={sessaoSelecionada.id}
+              dono={sessaoSelecionada.dono}
+              posseExpiraEm={sessaoSelecionada.posseExpiraEm}
+              atendimento={sessaoSelecionada.atendimento}
+              atendente={atendenteInfo?.nome || usuario?.nome || "Atendente"}
+              onMudou={refetchSessoes}
+              onAbrirContato={
+                sessaoSelecionada.isGroup ? undefined : () => setContatoAberto(true)
+              }
+            />
+            <div className="flex-1 min-h-0">
             <ConversaWindow
-              // O id do atendente entra na key de propósito: trocando de
-              // atendente na MESMA sessão (passagem de turno, troca de
+              // O id do atendente entra na key de proposito: trocando de
+              // atendente na MESMA sessao (passagem de turno, troca de
               // senha), o componente tem que remontar. Sem isso o estado
-              // interno antigo continuava e a mensagem saía assinada pelo
+              // interno antigo continuava e a mensagem saia assinada pelo
               // atendente anterior.
-              key={`${sessaoSelecionada.id}:${atendenteInfo?.id ?? 'sem-atendente'}`}
+              key={`${sessaoSelecionada.id}:${atendenteInfo?.id ?? "sem-atendente"}`}
               sessao={sessaoSelecionada}
               onBack={handleBackToList}
               onSessaoUpdated={handleSessaoUpdated}
               atendenteId={atendenteInfo?.id || undefined}
               atendenteNome={atendenteInfo?.nome || undefined}
             />
+            </div>
+            </>
           ) : (
             <div className="h-full flex items-center justify-center text-muted-foreground">
               <div className="text-center p-8 max-w-sm">
@@ -258,6 +282,57 @@ export default function Conversas() {
             </div>
           )}
         </div>
+      )}
+
+      {/* O CONTATO — duas formas, porque 926px e 1600px não comportam a
+          mesma coisa.
+
+          Até 1280px: painel que desliza por cima. Antes isto era uma
+          coluna escondida em `xl`, e como a equipe trabalha em 926px o
+          painel simplesmente NUNCA aparecia — o botão de marcar um
+          cliente como manual era invisível em uso real.
+
+          A partir de 1280px: coluna fixa, porque sobra largura e abrir um
+          painel a cada conversa seria clique à toa. */}
+      {sessaoSelecionada && !sessaoSelecionada.isGroup && (
+        <>
+          <div className="hidden xl:block w-80 h-full shrink-0 border-l border-border bg-surface/70">
+            <PainelContato
+              key={`fixo-${sessaoSelecionada.id}`}
+              contatoId={sessaoSelecionada.contatoId ?? null}
+              nomeFallback={sessaoSelecionada.nome}
+              por={atendenteInfo?.nome || usuario?.nome || "Atendente"}
+              onModoMudou={refetchSessoes}
+            />
+          </div>
+
+          {contatoAberto && (
+            <div className="fixed inset-0 z-50 flex xl:hidden" role="dialog" aria-label="Contato">
+              <div
+                className="absolute inset-0 bg-noite/45 backdrop-blur-sm"
+                onClick={() => setContatoAberto(false)}
+                aria-hidden
+              />
+              <div className="relative ml-auto h-full w-[86vw] max-w-sm border-l border-border bg-surface shadow-2xl">
+                <button
+                  type="button"
+                  onClick={() => setContatoAberto(false)}
+                  aria-label="Fechar contato"
+                  className="foco-anel absolute right-2 top-2 z-10 grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-surface-muted"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+                <PainelContato
+                  key={`drawer-${sessaoSelecionada.id}`}
+                  contatoId={sessaoSelecionada.contatoId ?? null}
+                  nomeFallback={sessaoSelecionada.nome}
+                  por={atendenteInfo?.nome || usuario?.nome || "Atendente"}
+                  onModoMudou={refetchSessoes}
+                />
+              </div>
+            </div>
+          )}
+        </>
       )}
 
       {/* Modal de Senha do Atendente - aparece SEMPRE que clica para abrir */}

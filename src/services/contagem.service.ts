@@ -1,3 +1,4 @@
+import { API_ESTOQUE, API_ESTOQUE_BASE } from "./api/hosts";
 import { api, painelApi } from "./api/client";
 import type {
   ItemApurado,
@@ -23,7 +24,7 @@ import type {
  * senha para lá seria espalhar credencial sem ganho nenhum. O painel
  * verifica, recebe o nome, e manda só o nome adiante.
  */
-const BASE = import.meta.env.VITE_API_ESTOQUE_URL || "https://api.nowlords.com.br";
+const BASE = import.meta.env.VITE_API_ESTOQUE_URL || API_ESTOQUE;
 const CONTAGEM = `${BASE}/contagem`;
 
 export interface OperadorIdentificado {

@@ -43,7 +43,7 @@ export function ConversaWindow({
   onBack, 
   onSessaoUpdated,
   atendenteId,
-  atendenteNome 
+  atendenteNome,
 }: ConversaWindowProps) {
   const { showToast } = useToast();
   const [isCanceling, setIsCanceling] = useState(false);
@@ -272,7 +272,10 @@ export function ConversaWindow({
   return (
     <div className="relative flex h-full flex-col bg-background/35">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 h-[52px] glass shrink-0 rounded-none border-x-0 border-t-0 z-10">
+      {/* min-h no lugar de h fixo: com nome + status + "Atendente: Fulano"
+          sao tres linhas, e 52px cortava a terceira. O cabecalho ja
+          transbordava antes dos controles novos. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 min-h-[52px] glass shrink-0 rounded-none border-x-0 border-t-0 z-10">
         <Button
           variant="ghost"
           size="icon"
