@@ -56,6 +56,22 @@ export interface FichaContato {
   notas: Nota[];
 }
 
+/**
+ * Janela de 24h da Cloud API da Meta, calculada no backend
+ * (`app/core/janela.py`). Na Z-API vem sempre aberta: lá a janela
+ * não existe.
+ */
+export interface JanelaAtendimento {
+  estado: "aberta" | "fechando" | "fechada" | "desconhecida";
+  pode_texto_livre: boolean;
+  canal?: string;
+  motivo?: string;
+  expira_em?: string;
+  expirou_em?: string;
+  segundos_restantes?: number;
+  restante_legivel?: string;
+}
+
 export interface ItemFila {
   sessao_id: string;
   contato_id: string | null;

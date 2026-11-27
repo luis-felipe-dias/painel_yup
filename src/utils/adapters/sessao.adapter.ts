@@ -1,4 +1,5 @@
 import { Sessao } from "../../types/sessoes.types";
+import type { JanelaAtendimento } from "../../types/inbox.types";
 
 interface ApiSessao {
   sessao_id: string;
@@ -20,6 +21,7 @@ interface ApiSessao {
   dono?: string | null;
   posse_expira_em?: string | null;
   pasta?: string;
+  janela?: JanelaAtendimento;
   [key: string]: any;
 }
 
@@ -74,6 +76,9 @@ export function adaptSessao(apiSessao: ApiSessao): Sessao {
     etiquetas: apiSessao.etiquetas || [],
     dono: apiSessao.dono ?? null,
     posseExpiraEm: apiSessao.posse_expira_em ?? null,
+    // Janela de 24h da Meta. Vai crua do backend porque quem decide a
+    // regra é ele — o painel só desenha o que recebe.
+    janela: apiSessao.janela,
     pasta: apiSessao.pasta || "entrada",
   };
 }

@@ -1,13 +1,21 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '../../../components/ui/Button';
-import { Send, Paperclip, Smile, Mic, Zap } from 'lucide-react';
+import { Send, Paperclip, Smile, Mic, Zap, Clock } from 'lucide-react';
 import EmojiPicker from 'emoji-picker-react';
 import { cn } from '../../../utils/cn';
 import { RespostaRapidaPicker } from './RespostaRapidaPicker';
 import { RespostaRapida, aplicarVariaveis } from '../../../types/respostaRapida.types';
+import type { JanelaAtendimento } from '../../../types/inbox.types';
 
 interface MessageInputProps {
   onSend: (text: string) => Promise<void>;
+  /**
+   * Janela de 24h. Quando fechada, o campo é bloqueado ANTES de o
+   * atendente digitar — se deixássemos enviar, a Meta recusaria, a
+   * mensagem apareceria no histórico como enviada e o cliente não
+   * receberia nada. Atendente falando sozinho.
+   */
+  janela?: JanelaAtendimento;
   /** Dados do cliente, para preencher {primeiro_nome}, {telefone} etc. */
   clienteNome?: string;
   clienteTelefone?: string;
@@ -16,12 +24,15 @@ interface MessageInputProps {
 
 export function MessageInput({
   onSend,
+  janela,
   clienteNome,
   clienteTelefone,
   atendenteNome,
 }: MessageInputProps) {
   const [message, setMessage] = useState('');
   const [isSending, setIsSending] = useState(false);
+  const bloqueado = janela?.pode_texto_livre === false;
+  const fechando = janela?.estado === 'fechando';
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [atalhoAberto, setAtalhoAberto] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -127,6 +138,30 @@ export function MessageInput({
     // Barra de digitação em vidro e grudada embaixo: é o elemento que o
     // atendente mais usa e o único que nunca pode sair da tela.
     <div className="glass area-segura-baixo sticky bottom-0 z-10 shrink-0 rounded-none border-x-0 border-b-0 px-3 pt-3">
+      {bloqueado && (
+        <div className="mx-auto mb-2 flex max-w-4xl items-start gap-2 rounded-xl border border-chama/40 bg-chama/10 px-3 py-2">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-chama" />
+          <div className="text-[13px] leading-snug">
+            <p className="font-medium text-foreground">
+              Passou de 24h desde a última mensagem do cliente
+            </p>
+            <p className="text-muted-foreground">
+              O WhatsApp não entrega mais texto comum nesta conversa. Para
+              falar com ele agora, use um modelo aprovado — ou espere ele
+              escrever de novo, que reabre por mais 24h.
+            </p>
+          </div>
+        </div>
+      )}
+      {fechando && !bloqueado && (
+        <div className="mx-auto mb-2 flex max-w-4xl items-center gap-2 rounded-xl border border-brincadeira/40 bg-brincadeira/10 px-3 py-1.5">
+          <Clock className="h-4 w-4 shrink-0 text-brincadeira" />
+          <p className="text-[13px] text-foreground">
+            Resta <strong>{janela?.restante_legivel}</strong> para responder
+            este cliente sem precisar de modelo aprovado.
+          </p>
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="flex items-end gap-2 max-w-4xl mx-auto relative">
         <div className="flex items-center gap-1">
           <Button
@@ -179,17 +214,21 @@ export function MessageInput({
             value={message}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder="Digite uma mensagem, ou / para resposta rápida..."
+            placeholder={
+              bloqueado
+                ? 'Janela de 24h encerrada — só modelo aprovado'
+                : 'Digite uma mensagem, ou / para resposta rápida...'
+            }
             rows={1}
             className="foco-anel max-h-[120px] min-h-[42px] w-full resize-none rounded-xl border border-border/70 bg-surface px-4 py-2.5 pr-12 text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
-            disabled={isSending}
+            disabled={isSending || bloqueado}
             style={{ height: '42px' }}
           />
           {message.trim() && (
             <Button
               type="submit"
               size="icon"
-              disabled={!message.trim() || isSending}
+              disabled={!message.trim() || isSending || bloqueado}
               className="absolute right-1 bottom-1 rounded-full bg-primary hover:opacity-90 text-primary-foreground w-8 h-8"
             >
               {isSending ? (

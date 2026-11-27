@@ -136,8 +136,17 @@ export function ConversaWindow({
       // WhatsApp recusa o envio (fora da janela de 24h, número sem
       // WhatsApp, canal errado). Mostrar "Erro ao enviar mensagem" seco
       // obriga a atendente a chamar alguém para descobrir o porquê.
+      // O 409 da janela de 24h traz um objeto, não uma string: o campo
+      // `detail` vem como { erro, mensagem, saida }. Jogar isso num
+      // template de string imprime "[object Object]" na cara da
+      // atendente, que é pior que não avisar nada.
+      const bruto = (error as {
+        response?: { data?: { detail?: string | { mensagem?: string; saida?: string } } };
+      })?.response?.data?.detail;
       const detalhe =
-        (error as { response?: { data?: { detail?: string } } })?.response?.data?.detail;
+        typeof bruto === 'string'
+          ? bruto
+          : [bruto?.mensagem, bruto?.saida].filter(Boolean).join(' ');
       showToast(detalhe ? `Não enviou: ${detalhe}` : 'Erro ao enviar mensagem', 'error');
     }
   }, [sessao.id, atendenteIdAtual, atendenteAtual, sendMessageBase, showToast]);
@@ -512,6 +521,7 @@ export function ConversaWindow({
       {/* Input */}
       <MessageInput
         onSend={handleSendMessage}
+        janela={sessao.janela}
         clienteNome={sessao.nome}
         clienteTelefone={sessao.telefone}
         atendenteNome={atendenteNome}

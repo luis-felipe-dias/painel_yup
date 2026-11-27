@@ -1,3 +1,5 @@
+import type { JanelaAtendimento } from "./inbox.types";
+
 export interface Sessao {
   id: string;
   nome: string;
@@ -38,6 +40,12 @@ export interface Sessao {
   // Enquanto no futuro, a Peper não responde esta conversa.
   posseExpiraEm?: string | null;
   pasta?: "entrada" | "concluidos" | "spam";
+  /**
+   * Janela de 24h da Cloud API da Meta, calculada pelo backend. Quando
+   * `pode_texto_livre` é falso, o campo de digitação é bloqueado: a Meta
+   * recusaria o envio e a mensagem ficaria no histórico como entregue.
+   */
+  janela?: JanelaAtendimento;
   // Campos adicionais para priorização
   prioridade?: 'alta' | 'media' | 'baixa';
   tempoEspera?: number; // em minutos
