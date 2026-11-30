@@ -1,11 +1,24 @@
 import axios, { AxiosInstance, AxiosError } from "axios";
 import { handleError } from "./interceptors";
+import { API_WHATSAPP, API_PAINEL } from "./hosts";
 
-// API do WhatsApp (porta 8081)
-const WHATSAPP_API_URL = import.meta.env.VITE_API_WHATSAPP_URL || "http://2.25.147.117:8081";
-
-// API do Painel (porta 3000 - autenticação e MongoDB)
-const PAINEL_API_URL = import.meta.env.VITE_API_PAINEL_URL || "http://localhost:3000";
+// 27/11/2026 — os endereços vêm de `hosts.ts`, e só de lá.
+//
+// Este arquivo tinha os seus próprios fallbacks, diferentes dos de
+// hosts.ts: `http://localhost:3000` para o painel e o IP cru do servidor
+// para o WhatsApp. Enquanto o .env existia, ninguém via a diferença — as
+// variáveis VITE_ venciam os dois lados.
+//
+// No dia em que o .env sumiu do servidor (apagado por um pull, porque
+// estava versionado), o build caiu no fallback: o painel publicado
+// passou a chamar `localhost:3000`, ou seja, a máquina de QUEM ABRE a
+// página. Ninguém mais conseguiu entrar, e a tela de login não dizia o
+// porquê.
+//
+// Dois fallbacks para o mesmo endereço é um deles estar errado e você
+// não saber qual. Agora é um só.
+const WHATSAPP_API_URL = API_WHATSAPP;
+const PAINEL_API_URL = API_PAINEL;
 
 console.log(`🌐 WhatsApp API: ${WHATSAPP_API_URL}`);
 console.log(`🌐 Painel API: ${PAINEL_API_URL}`);
