@@ -22,16 +22,20 @@ const queryClient = new QueryClient({
 
 function App() {
   useEffect(() => {
-    const initMongo = async () => {
-      const connected = await mongoInitService.verificarConexao();
-      if (connected) {
-        await mongoInitService.inicializarAdmin();
-      } else {
-        console.warn('⚠️ MongoDB não conectado. Verifique a string de conexão.');
+    // 01/12/2026 — a chamada a `inicializarAdmin()` saiu daqui.
+    //
+    // Ela mandava a senha do administrador do navegador para o servidor,
+    // numa rota que nem existe, e para isso carregava a senha dentro do
+    // código do front-end — que é público. Criar administrador é trabalho
+    // do servidor, com a senha vindo do `.env` dele.
+    //
+    // A checagem de conexão fica: serve para avisar no console quando o
+    // banco está fora, o que poupa diagnóstico às cegas.
+    mongoInitService.verificarConexao().then((conectado) => {
+      if (!conectado) {
+        console.warn('Banco do painel não respondeu. Verifique a conexão.');
       }
-    };
-    
-    initMongo();
+    });
   }, []);
 
   return (

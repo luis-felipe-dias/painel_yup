@@ -8,10 +8,16 @@ dist/
 dist-ssr/
 *.local
 
-# Arquivos de ambiente
+# Arquivos de ambiente — NUNCA versionar
+#
+# 01/12/2026: `.env`, `.env.backup` e `.env.produção` estavam no GitHub,
+# num repositório público, com string do Mongo, JWT_SECRET e senha de
+# admin. As três linhas antigas (.env, .env.local, .env.*.local) não
+# pegavam `.env.backup` nem `.env.produção`. Agora é tudo que começa com
+# .env, menos o exemplo sem segredo.
 .env
-.env.local
-.env.*.local
+.env*
+!.env.example
 
 # Logs
 npm-debug.log*
