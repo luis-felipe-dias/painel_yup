@@ -311,7 +311,12 @@ export const chatService = {
    * Não inventa id definitivo nem empurra nada para o array principal do
    * cache: era isso que fazia a mensagem aparecer duas vezes.
    */
-  async sendMessage(sessaoId: string, texto: string): Promise<Message> {
+  async sendMessage(
+    sessaoId: string,
+    texto: string,
+    atendente?: string,
+    atendentePerfil?: string,
+  ): Promise<Message> {
     const otimista: Message = {
       id: `pendente-${sessaoId}-${Date.now()}`,
       sessaoId,
@@ -322,12 +327,21 @@ export const chatService = {
       metadata: {},
       index: Number.MAX_SAFE_INTEGER, // sempre no fim até o servidor confirmar
       respondida: true,
+      atendente,
+      atendentePerfil,
     };
 
     chatCache.registrarPendente(sessaoId, otimista);
 
     try {
-      await api.post(`/human/sessoes/${sessaoId}/enviar`, { mensagem: texto });
+      // 03/12/2026: o nome do atendente NÃO era enviado, só o texto. O
+      // backend então gravava o default "Atendente" em toda mensagem, e
+      // o histórico não tinha como dizer quem respondeu o quê.
+      await api.post(`/human/sessoes/${sessaoId}/enviar`, {
+        mensagem: texto,
+        atendente_nome: atendente || 'Atendente',
+        atendente_perfil: atendentePerfil || null,
+      });
       return otimista;
     } catch (error) {
       // Falhou: tira a pendente na hora, senão fica bolha de mensagem que

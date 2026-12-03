@@ -15,6 +15,13 @@ export interface Message {
   };
   respondida?: boolean;
   senderOriginal?: string;
+  // Quem da equipe mandou esta mensagem, e com que perfil. Só aparece no
+  // painel: o cliente recebe a mensagem e nada mais.
+  atendente?: string;
+  atendentePerfil?: string;
+  // Miniatura do anexo enviado pelo painel. O original foi para a Meta e
+  // não ficou no servidor, então é isto que o histórico mostra.
+  miniatura?: string;
   index?: number; // Índice da mensagem na lista
   // Nome/telefone de quem escreveu DENTRO de um grupo (o "contato" da
   // sessão é o grupo inteiro; isso identifica a pessoa que falou)

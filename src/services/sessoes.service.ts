@@ -177,6 +177,36 @@ export const sessoesService = {
   // Encerra a conversa de vez (diferente de "cancelar", que só devolve o
   // controle pro bot). Endpoint já existia no backend, só não tinha botão
   // no painel pra chamar.
+  /**
+   * Manda um arquivo para o cliente pela conversa.
+   *
+   * Um POST multipart só: o backend sobe para a Meta, envia pelo
+   * `media_id` e descarta o original. O painel não hospeda nada, e por
+   * isso não existe URL pública de foto de cliente em lugar nenhum.
+   *
+   * Não definimos o Content-Type à mão de propósito — o navegador precisa
+   * escrever o boundary do multipart, e um header fixo quebraria o upload.
+   */
+  async anexarArquivo(
+    sessaoId: string,
+    arquivo: File,
+    legenda = '',
+    atendenteNome = 'Atendente',
+    atendentePerfil = '',
+  ): Promise<{ sucesso: boolean; tipo?: string; nome?: string }> {
+    const form = new FormData();
+    form.append('arquivo', arquivo);
+    form.append('legenda', legenda);
+    form.append('atendente_nome', atendenteNome);
+    form.append('atendente_perfil', atendentePerfil);
+
+    const response = await whatsappApi.post(
+      `/human/sessoes/${sessaoId}/anexar`,
+      form,
+    );
+    return response.data;
+  },
+
   async finalizarAtendimento(sessaoId: string): Promise<boolean> {
     try {
       const response = await whatsappApi.post(`/human/sessoes/${sessaoId}/finalizar`, {});

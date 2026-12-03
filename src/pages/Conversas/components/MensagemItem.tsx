@@ -16,7 +16,8 @@ import {
   CheckSquare,
   Square,
   CornerUpLeft,
-  Circle
+  Circle,
+  UserCheck,
 } from "lucide-react";
 import { Button } from "../../../components/ui/Button";
 import { EncaminharPopover } from "./EncaminharPopover";
@@ -353,7 +354,26 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false }
             </div>
           )}
           {renderContent()}
-          
+
+          {/* QUEM RESPONDEU — só no painel, nunca no WhatsApp do cliente.
+              Numa conversa que passa por três pessoas no mesmo dia, sem
+              isto é impossível saber quem prometeu o quê. A Peper se
+              identifica sozinha; para ela o rótulo seria redundante. */}
+          {isAtendente && mensagem.atendente && (
+            <div
+              className={cn(
+                "text-[10px] mt-1 flex items-center gap-1",
+                isFromMe ? "text-afeto/70 justify-end" : "text-muted-foreground/70"
+              )}
+            >
+              <UserCheck className="w-3 h-3 shrink-0" />
+              <span className="truncate">
+                {mensagem.atendente}
+                {mensagem.atendentePerfil ? ` · ${mensagem.atendentePerfil}` : ''}
+              </span>
+            </div>
+          )}
+
           <div className="flex items-center justify-end gap-1 mt-1">
             <span className={cn(
               "text-[10px]",

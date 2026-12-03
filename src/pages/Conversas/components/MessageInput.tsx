@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '../../../components/ui/Button';
-import { Send, Paperclip, Smile, Mic, Zap, Clock } from 'lucide-react';
+import { Send, Paperclip, Smile, Mic, Zap, Clock, Camera, Loader2 } from 'lucide-react';
 import EmojiPicker from 'emoji-picker-react';
 import { cn } from '../../../utils/cn';
 import { RespostaRapidaPicker } from './RespostaRapidaPicker';
@@ -20,6 +20,12 @@ interface MessageInputProps {
   clienteNome?: string;
   clienteTelefone?: string;
   atendenteNome?: string;
+  /**
+   * Manda um arquivo para o cliente. Recebe a legenda já digitada no
+   * campo, porque é assim que o atendente espera: escolhe a foto, escreve
+   * "é essa aqui" e envia junto, numa mensagem só.
+   */
+  onAnexar?: (arquivo: File, legenda: string) => Promise<void>;
 }
 
 export function MessageInput({
@@ -28,6 +34,7 @@ export function MessageInput({
   clienteNome,
   clienteTelefone,
   atendenteNome,
+  onAnexar,
 }: MessageInputProps) {
   const [message, setMessage] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -37,11 +44,42 @@ export function MessageInput({
   const [atalhoAberto, setAtalhoAberto] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const emojiButtonRef = useRef<HTMLButtonElement>(null);
+  // Dois inputs de arquivo, não um: o `capture` no segundo faz o celular
+  // abrir a CÂMERA direto, em vez da galeria. No desktop ele é ignorado
+  // pelo navegador e vira um seletor comum, então não atrapalha.
+  const arquivoRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const [enviandoArquivo, setEnviandoArquivo] = useState(false);
+  const [erroArquivo, setErroArquivo] = useState<string | null>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
 
   // A lista de atalhos só abre quando a barra é o PRIMEIRO caractere da
   // mensagem. Assim o atendente pode escrever "10/12" ou "R$ 5/un" sem a
   // lista pulando na frente.
+  const handleArquivo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const arquivo = e.target.files?.[0];
+    // Limpa o valor na saída: sem isso, escolher O MESMO arquivo duas
+    // vezes seguidas não dispara o onChange e parece que o botão travou.
+    e.target.value = '';
+    if (!arquivo || !onAnexar) return;
+
+    setErroArquivo(null);
+    setEnviandoArquivo(true);
+    try {
+      await onAnexar(arquivo, message.trim());
+      setMessage('');
+    } catch (err: any) {
+      // O backend explica o motivo (formato, tamanho, janela de 24h).
+      // Mostrar isso é o que evita o atendente tentar de novo às cegas.
+      const detalhe =
+        err?.response?.data?.detail ||
+        'Não consegui enviar esse arquivo. Tente de novo.';
+      setErroArquivo(String(detalhe));
+    } finally {
+      setEnviandoArquivo(false);
+    }
+  };
+
   const termoAtalho =
     atalhoAberto && message.startsWith('/') ? message.slice(1) : null;
 
@@ -162,16 +200,54 @@ export function MessageInput({
           </p>
         </div>
       )}
+      {erroArquivo && (
+        <div className="max-w-4xl mx-auto mb-2 text-[13px] text-destructive bg-destructive/10 rounded-lg px-3 py-2">
+          {erroArquivo}
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="flex items-end gap-2 max-w-4xl mx-auto relative">
+        <input
+          ref={arquivoRef}
+          type="file"
+          className="hidden"
+          accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,video/mp4"
+          onChange={handleArquivo}
+        />
+        <input
+          ref={cameraRef}
+          type="file"
+          className="hidden"
+          accept="image/*"
+          capture="environment"
+          onChange={handleArquivo}
+        />
         <div className="flex items-center gap-1">
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            title="Anexar arquivo"
+            title={bloqueado ? 'Janela de 24h encerrada' : 'Anexar arquivo'}
+            disabled={bloqueado || enviandoArquivo || !onAnexar}
+            onClick={() => arquivoRef.current?.click()}
             className="rounded-full hover:bg-surface text-muted-foreground"
           >
-            <Paperclip className="w-5 h-5" />
+            {enviandoArquivo ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <Paperclip className="w-5 h-5" />
+            )}
+          </Button>
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            title={bloqueado ? 'Janela de 24h encerrada' : 'Tirar foto'}
+            disabled={bloqueado || enviandoArquivo || !onAnexar}
+            onClick={() => cameraRef.current?.click()}
+            className="rounded-full hover:bg-surface text-muted-foreground"
+          >
+            <Camera className="w-5 h-5" />
           </Button>
 
           <Button

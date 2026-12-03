@@ -6,6 +6,7 @@ import { MensagemItem } from './MensagemItem';
 import { useToast } from '../../../hooks/useToast';
 import { sessoesService } from '../../../services/sessoes.service';
 import { authService } from '../../../services/auth.service';
+import { useAuth } from '../../../contexts/AuthContext';
 import { useMessageSelection } from '../../../contexts/MessageSelectionContext';
 import { cn } from '../../../utils/cn';
 import { 
@@ -46,6 +47,17 @@ export function ConversaWindow({
   atendenteNome,
 }: ConversaWindowProps) {
   const { showToast } = useToast();
+  const { usuario } = useAuth();
+
+  // Rótulo do perfil, em português e como a equipe fala. O banco guarda
+  // 'admin' | 'supervisor' | 'atendente'; mostrar "admin" cru num balão
+  // de conversa não diz nada a quem está lendo o histórico depois.
+  const PERFIS: Record<string, string> = {
+    admin: 'Administrativo',
+    supervisor: 'Supervisão',
+    atendente: 'Atendimento',
+  };
+  const perfilAtendente = usuario?.tipo ? PERFIS[usuario.tipo] || usuario.tipo : undefined;
   const [isCanceling, setIsCanceling] = useState(false);
   const [isFinalizing, setIsFinalizing] = useState(false);
   const [isDevolvendo, setIsDevolvendo] = useState(false);
@@ -66,7 +78,8 @@ export function ConversaWindow({
     bottomRef,
     sendMessage: sendMessageBase,
     handleScroll,
-    scrollToBottom
+    scrollToBottom,
+    recarregar: recarregarMensagens
   } = useChat(sessao.id);
 
   // Verificar se pode cancelar
@@ -128,7 +141,9 @@ export function ConversaWindow({
         console.log(`📝 Mensagem com identificação: ${mensagemFinal}`);
       }
       
-      await sendMessageBase(mensagemFinal);
+      // O nome e o perfil vão SEPARADOS do texto, como dado da mensagem.
+      // Quem lê isso é o painel; o cliente recebe só o conteúdo.
+      await sendMessageBase(mensagemFinal, atendenteAtual || undefined, perfilAtendente);
       
     } catch (error) {
       console.error('Erro ao enviar mensagem:', error);
@@ -197,6 +212,24 @@ export function ConversaWindow({
 
   // Devolve a conversa para a Peper. Só aparece quando a sessão está em
   // atendimento humano - fora disso o botão não faz sentido nenhum.
+  // Envia um arquivo e recarrega a conversa, para a mensagem aparecer no
+  // histórico com a miniatura que o backend guardou.
+  const handleAnexar = useCallback(
+    async (arquivo: File, legenda: string) => {
+      await sessoesService.anexarArquivo(
+        sessao.id,
+        arquivo,
+        legenda,
+        atendenteAtual || atendenteNome || 'Atendente',
+        perfilAtendente,
+      );
+      // Mesmo caminho que o envio de texto usa para atualizar a tela: o
+      // hook de mensagens recarrega e a miniatura aparece no histórico.
+      await recarregarMensagens();
+    },
+    [sessao.id, atendenteAtual, atendenteNome, perfilAtendente, recarregarMensagens],
+  );
+
   const handleDevolverAoBot = useCallback(async () => {
     setIsDevolvendo(true);
     try {
@@ -398,17 +431,25 @@ export function ConversaWindow({
             </Button>
           )}
           
-          {/* Só pra conversa que o ATENDENTE iniciou: cancelar antes dos
-              30min de bot suspenso que definimos pra esse caso. Conversa
-              normal (cliente que chamou) já tem o botão "Cancelar" acima. */}
-          {!sessao.isGroup && sessao.iniciadaPorAtendente && (
+          {/* Encerra a conversa, qualquer que seja.
+
+              02/12/2026: a condição era `sessao.iniciadaPorAtendente`, então
+              o botão só existia nas conversas que o atendente tinha começado
+              pelo painel — que são a minoria. Numa conversa normal, aberta
+              pelo cliente, não havia como finalizar: o "Cancelar" acima só
+              aparece dentro da janela dos 30min de bot suspenso e some
+              depois, deixando a conversa sem saída nenhuma.
+
+              O backend nunca teve essa restrição: POST /sessoes/{id}/finalizar
+              aceita qualquer sessão. A trava era só de tela. */}
+          {!sessao.isGroup && (
             <Button
               variant="ghost"
               size="sm"
               onClick={handleFinalizarAtendimento}
               disabled={isFinalizing}
               className="rounded-full px-3 py-1 h-8 text-[13px] font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all duration-200"
-              title="Encerra essa conversa iniciada por você antes dos 30min de bot suspenso"
+              title="Encerra esta conversa. O cliente pode reabrir escrevendo de novo."
             >
               {isFinalizing ? <Loader2 className="w-4 h-4 animate-spin" /> : "Finalizar"}
             </Button>
@@ -521,6 +562,7 @@ export function ConversaWindow({
       {/* Input */}
       <MessageInput
         onSend={handleSendMessage}
+        onAnexar={handleAnexar}
         janela={sessao.janela}
         clienteNome={sessao.nome}
         clienteTelefone={sessao.telefone}

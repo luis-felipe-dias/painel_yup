@@ -7,6 +7,9 @@ interface ApiMensagem {
   timestamp: string;
   type: "texto" | "imagem" | "video" | "audio" | "documento" | "botao";
   respondida: boolean;
+  atendente?: string;
+  atendente_perfil?: string;
+  miniatura?: string;
   file_url?: string;
   file_name?: string;
   mime_type?: string;
@@ -65,6 +68,9 @@ export function adaptMensagem(apiMensagem: ApiMensagem, sessaoId: string, index:
     metadata: buildMetadata(apiMensagem),
     respondida: apiMensagem.respondida || false,
     senderOriginal: apiMensagem.sender,
+    atendente: apiMensagem.atendente,
+    atendentePerfil: apiMensagem.atendente_perfil,
+    miniatura: apiMensagem.miniatura,
     // Guardar o índice original para referência
     index: index,
     remetenteNome: apiMensagem.remetente_nome,

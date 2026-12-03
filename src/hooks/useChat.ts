@@ -13,7 +13,7 @@ interface UseChatReturn {
   newMessagesCount: number;
   containerRef: React.RefObject<HTMLDivElement>;
   bottomRef: React.RefObject<HTMLDivElement>;
-  sendMessage: (text: string) => Promise<void>;
+  sendMessage: (text: string, atendente?: string, atendentePerfil?: string) => Promise<void>;
   handleScroll: () => void;
   scrollToBottom: (smooth?: boolean) => void;
 }
@@ -176,7 +176,7 @@ export function useChat(sessaoId: string): UseChatReturn {
   }, []);
 
   const sendMessage = useCallback(
-    async (texto: string) => {
+    async (texto: string, atendente?: string, atendentePerfil?: string) => {
       const limpo = texto.trim();
       if (!limpo) return;
 
@@ -185,7 +185,9 @@ export function useChat(sessaoId: string): UseChatReturn {
         // e some sozinha quando a real chega. Antes eram DUAS otimistas
         // (uma aqui, outra no service) e nenhuma era removida: era a causa
         // de a mensagem aparecer duplicada no envio.
-        const otimista = await chatService.sendMessage(sessaoId, limpo);
+        const otimista = await chatService.sendMessage(
+          sessaoId, limpo, atendente, atendentePerfil,
+        );
 
         if (!isMountedRef.current) return;
         setMessages((prev) => [...prev, otimista]);
@@ -259,5 +261,9 @@ export function useChat(sessaoId: string): UseChatReturn {
     sendMessage,
     handleScroll,
     scrollToBottom,
+    // Força uma busca agora, sem esperar o próximo ciclo do polling.
+    // Usado depois de enviar um anexo, para a miniatura aparecer na hora
+    // em vez de surgir alguns segundos depois, parecendo que falhou.
+    recarregar: buscarAtualizacoes,
   };
 }
