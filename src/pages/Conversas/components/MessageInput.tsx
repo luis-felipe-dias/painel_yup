@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '../../../components/ui/Button';
-import { Send, Paperclip, Smile, Mic, Zap, Clock, Camera, Loader2 } from 'lucide-react';
+import { Send, Paperclip, Smile, Mic, Zap, Clock, Camera, Loader2, CornerUpLeft, X } from 'lucide-react';
 import EmojiPicker from 'emoji-picker-react';
 import { cn } from '../../../utils/cn';
 import { RespostaRapidaPicker } from './RespostaRapidaPicker';
@@ -26,6 +26,13 @@ interface MessageInputProps {
    * "é essa aqui" e envia junto, numa mensagem só.
    */
   onAnexar?: (arquivo: File, legenda: string) => Promise<void>;
+  /**
+   * Mensagem que o atendente escolheu responder, no formato que a barra
+   * de citação mostra. Quem controla é o ConversaWindow: aqui só
+   * desenhamos e oferecemos o X para desistir.
+   */
+  respondendoA?: { messageId: string; preview: string; autor: string } | null;
+  onCancelarResposta?: () => void;
 }
 
 export function MessageInput({
@@ -35,6 +42,8 @@ export function MessageInput({
   clienteTelefone,
   atendenteNome,
   onAnexar,
+  respondendoA,
+  onCancelarResposta,
 }: MessageInputProps) {
   const [message, setMessage] = useState('');
   const [isSending, setIsSending] = useState(false);
@@ -225,6 +234,32 @@ export function MessageInput({
       {erroArquivo && (
         <div className="max-w-4xl mx-auto mb-2 text-[13px] text-destructive bg-destructive/10 rounded-lg px-3 py-2">
           {erroArquivo}
+        </div>
+      )}
+      {/* CITAÇÃO (04/12/2026)
+          O atendente clicou em "Responder" num balão. A barra fica
+          presa acima do campo até ele enviar ou clicar no X — mesmo
+          comportamento do WhatsApp, para não restar dúvida de que a
+          próxima mensagem vai sair grudada nesta. */}
+      {respondendoA && (
+        <div className="max-w-4xl mx-auto mb-2 flex items-start gap-2 rounded-lg border-l-4 border-brincadeira bg-secondary dark:bg-surface-muted px-3 py-2">
+          <CornerUpLeft className="h-4 w-4 shrink-0 mt-0.5 text-brincadeira" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] font-semibold text-brincadeira">
+              Respondendo {respondendoA.autor}
+            </p>
+            <p className="truncate text-[13px] text-muted-foreground">
+              {respondendoA.preview || 'Anexo'}
+            </p>
+          </div>
+          <button
+            type="button"
+            title="Cancelar resposta"
+            onClick={onCancelarResposta}
+            className="shrink-0 rounded p-1 text-muted-foreground hover:bg-black/5 hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       )}
       <form onSubmit={handleSubmit} className="flex items-end gap-2 max-w-4xl mx-auto relative">

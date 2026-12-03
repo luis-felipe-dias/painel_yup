@@ -316,6 +316,9 @@ export const chatService = {
     texto: string,
     atendente?: string,
     atendentePerfil?: string,
+    // Mensagem que está sendo respondida: wamid + trecho para a bolha
+    // otimista já nascer com a citação desenhada.
+    responderA?: { messageId: string; preview: string },
   ): Promise<Message> {
     const otimista: Message = {
       id: `pendente-${sessaoId}-${Date.now()}`,
@@ -329,6 +332,7 @@ export const chatService = {
       respondida: true,
       atendente,
       atendentePerfil,
+      referencePreview: responderA?.preview,
     };
 
     chatCache.registrarPendente(sessaoId, otimista);
@@ -341,6 +345,7 @@ export const chatService = {
         mensagem: texto,
         atendente_nome: atendente || 'Atendente',
         atendente_perfil: atendentePerfil || null,
+        responder_a: responderA?.messageId || null,
       });
       return otimista;
     } catch (error) {

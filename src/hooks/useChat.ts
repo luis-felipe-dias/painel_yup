@@ -13,7 +13,12 @@ interface UseChatReturn {
   newMessagesCount: number;
   containerRef: React.RefObject<HTMLDivElement>;
   bottomRef: React.RefObject<HTMLDivElement>;
-  sendMessage: (text: string, atendente?: string, atendentePerfil?: string) => Promise<void>;
+  sendMessage: (
+    text: string,
+    atendente?: string,
+    atendentePerfil?: string,
+    responderA?: { messageId: string; preview: string },
+  ) => Promise<void>;
   handleScroll: () => void;
   scrollToBottom: (smooth?: boolean) => void;
 }
@@ -176,7 +181,12 @@ export function useChat(sessaoId: string): UseChatReturn {
   }, []);
 
   const sendMessage = useCallback(
-    async (texto: string, atendente?: string, atendentePerfil?: string) => {
+    async (
+      texto: string,
+      atendente?: string,
+      atendentePerfil?: string,
+      responderA?: { messageId: string; preview: string },
+    ) => {
       const limpo = texto.trim();
       if (!limpo) return;
 
@@ -186,7 +196,7 @@ export function useChat(sessaoId: string): UseChatReturn {
         // (uma aqui, outra no service) e nenhuma era removida: era a causa
         // de a mensagem aparecer duplicada no envio.
         const otimista = await chatService.sendMessage(
-          sessaoId, limpo, atendente, atendentePerfil,
+          sessaoId, limpo, atendente, atendentePerfil, responderA,
         );
 
         if (!isMountedRef.current) return;

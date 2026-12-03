@@ -27,9 +27,12 @@ interface MensagemItemProps {
   mensagem: Message;
   sessaoId: string;
   showCheckbox?: boolean;
+  // Clique no "Responder": o pai guarda a mensagem e a barra de citação
+  // aparece em cima do campo de digitação.
+  onResponder?: (mensagem: Message) => void;
 }
 
-const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false }: MensagemItemProps) => {
+const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, onResponder }: MensagemItemProps) => {
   const [imageError, setImageError] = useState(false);
   const [mediaError, setMediaError] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -350,7 +353,7 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false }
           isPepper && "bg-brincadeira dark:bg-brincadeira text-afeto dark:text-afeto"
         )}>
           {/* Resposta a um Status/story ou a uma mensagem anterior */}
-          {(mensagem.isStatusReply || mensagem.referencePreview) && (
+          {(mensagem.isStatusReply || mensagem.referencePreview || mensagem.referenceMessageId) && (
             <div className={cn(
               "flex items-start gap-1.5 text-xs rounded px-2 py-1 mb-1.5 border-l-2",
               isFromMe
@@ -365,7 +368,9 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false }
               ) : (
                 <>
                   <CornerUpLeft className="w-3 h-3 mt-0.5 shrink-0" />
-                  <span className="opacity-80 line-clamp-2">{mensagem.referencePreview}</span>
+                  <span className={cn("line-clamp-2", mensagem.referencePreview ? "opacity-80" : "opacity-60 italic")}>
+                    {mensagem.referencePreview || 'Respondeu a uma mensagem anterior'}
+                  </span>
                 </>
               )}
             </div>
@@ -410,9 +415,26 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false }
           </div>
         </div>
 
-        {/* Botão de encaminhar - apenas se não estiver em modo de seleção */}
+        {/* Ações do balão - apenas se não estiver em modo de seleção */}
         {!showCheckbox && (
-          <div className="absolute -top-2 -right-8 opacity-0 group-hover:opacity-100 transition-opacity">
+          <div className="absolute -top-2 -right-8 flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+            {/* RESPONDER (04/12/2026)
+                Só aparece se a mensagem tiver wamid. Sem ele a Meta
+                recusa a mensagem INTEIRA (131009) em vez de ignorar a
+                citação — então é melhor não oferecer o botão do que
+                deixar o atendente levar um erro na cara. Mensagem antiga
+                ou vinda do canal velho não tem wamid. */}
+            {onResponder && mensagem.messageId && (
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Responder esta mensagem"
+                className="h-7 w-7 rounded-full bg-surface dark:bg-surface-muted shadow-md hover:bg-secondary dark:hover:bg-secondary border border-border"
+                onClick={() => onResponder(mensagem)}
+              >
+                <CornerUpLeft className="w-3.5 h-3.5 text-muted-foreground" />
+              </Button>
+            )}
             <EncaminharPopover
               mensagem={mensagem}
               sessaoOrigemId={sessaoId}

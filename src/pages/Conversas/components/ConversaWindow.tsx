@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState, useEffect } from 'react';
 import { useChat } from '../../../hooks/useChat';
 import { Sessao } from '../../../types/sessoes.types';
+import { Message } from '../../../types/chat.types';
 import { MessageInput } from './MessageInput';
 import { MensagemItem } from './MensagemItem';
 import { useToast } from '../../../hooks/useToast';
@@ -66,6 +67,12 @@ export function ConversaWindow({
   const [atendenteAtual, setAtendenteAtual] = useState<string | null>(atendenteNome || null);
   const [atendenteIdAtual, setAtendenteIdAtual] = useState<string | null>(atendenteId || null);
   const [modoSelecao, setModoSelecao] = useState(false);
+  // CITAÇÃO (04/12/2026): mensagem que o atendente clicou para responder.
+  // Vive aqui porque duas pontas precisam dela — a barra em cima do campo
+  // de digitação e o envio, que manda o wamid junto.
+  const [respondendoA, setRespondendoA] = useState<
+    { messageId: string; preview: string; autor: string } | null
+  >(null);
   
   const { mensagensSelecionadas, limparSelecao } = useMessageSelection();
   
@@ -126,6 +133,19 @@ export function ConversaWindow({
   }, [sessao.id]);
 
   // Função para enviar mensagem com nome do atendente
+  const handleResponderMensagem = useCallback((msg: Message) => {
+    if (!msg.messageId) return;
+    const autor =
+      msg.remetente === 'cliente'
+        ? (sessao.nome || 'o cliente')
+        : msg.remetente === 'pepper'
+          ? 'a Peper'
+          : (msg.atendente || 'a equipe');
+    // Anexo não tem texto: a barra mostra "Anexo" em vez de vir vazia.
+    const preview = (msg.conteudo || '').trim().slice(0, 120);
+    setRespondendoA({ messageId: msg.messageId, preview, autor });
+  }, [sessao.nome]);
+
   const handleSendMessage = useCallback(async (texto: string) => {
     if (!texto.trim()) return;
     
@@ -143,7 +163,17 @@ export function ConversaWindow({
       
       // O nome e o perfil vão SEPARADOS do texto, como dado da mensagem.
       // Quem lê isso é o painel; o cliente recebe só o conteúdo.
-      await sendMessageBase(mensagemFinal, atendenteAtual || undefined, perfilAtendente);
+      await sendMessageBase(
+        mensagemFinal,
+        atendenteAtual || undefined,
+        perfilAtendente,
+        respondendoA
+          ? { messageId: respondendoA.messageId, preview: respondendoA.preview }
+          : undefined,
+      );
+      // Só limpa depois do envio dar certo: se falhar, a citação continua
+      // na tela e o atendente tenta de novo sem remontar nada.
+      setRespondendoA(null);
       
     } catch (error) {
       console.error('Erro ao enviar mensagem:', error);
@@ -164,7 +194,7 @@ export function ConversaWindow({
           : [bruto?.mensagem, bruto?.saida].filter(Boolean).join(' ');
       showToast(detalhe ? `Não enviou: ${detalhe}` : 'Erro ao enviar mensagem', 'error');
     }
-  }, [sessao.id, atendenteIdAtual, atendenteAtual, sendMessageBase, showToast]);
+  }, [sessao.id, atendenteIdAtual, atendenteAtual, sendMessageBase, showToast, respondendoA]);
 
   const formatPhone = useCallback((phone: string) => {
     if (!phone) return "";
@@ -302,6 +332,7 @@ export function ConversaWindow({
           mensagem={msg}
           sessaoId={sessao.id}
           showCheckbox={modoSelecao}
+          onResponder={handleResponderMensagem}
         />
       );
 
@@ -595,6 +626,8 @@ export function ConversaWindow({
         clienteNome={sessao.nome}
         clienteTelefone={sessao.telefone}
         atendenteNome={atendenteNome}
+        respondendoA={respondendoA}
+        onCancelarResposta={() => setRespondendoA(null)}
       />
     </div>
   );

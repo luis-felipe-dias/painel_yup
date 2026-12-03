@@ -18,6 +18,8 @@ interface ApiMensagem {
   remetente_telefone?: string;
   is_status_reply?: boolean;
   reference_preview?: string;
+  message_id?: string;
+  reference_message_id?: string;
   [key: string]: any;
 }
 
@@ -79,6 +81,8 @@ export function adaptMensagem(apiMensagem: ApiMensagem, sessaoId: string, index:
     remetenteTelefone: apiMensagem.remetente_telefone,
     isStatusReply: apiMensagem.is_status_reply || false,
     referencePreview: apiMensagem.reference_preview,
+    messageId: apiMensagem.message_id,
+    referenceMessageId: apiMensagem.reference_message_id,
   };
 }
 

@@ -34,4 +34,16 @@ export interface Message {
   // Resposta a um Status/story do WhatsApp, ou a uma mensagem específica
   isStatusReply?: boolean;
   referencePreview?: string;
+  // wamid da mensagem no WhatsApp. É o que mandamos de volta ao backend
+  // quando o atendente clica em "Responder" — sem ele não dá para citar.
+  // Mensagem antiga (antes de 04/12/2026) não tem: o botão some nela.
+  messageId?: string;
+  // Id da mensagem citada. Pode existir SEM o preview: acontece quando o
+  // cliente responde a uma mensagem anterior a 04/12/2026, que foi
+  // gravada sem wamid e por isso não dá para localizar. Nesse caso a
+  // barra aparece dizendo só que houve uma citação — melhor do que a
+  // mensagem parecer solta.
+  referenceMessageId?: string;
+  // Quem escreveu a mensagem citada, para o rótulo da citação.
+  referenceAutor?: 'cliente' | 'pepper' | 'atendente';
 }
