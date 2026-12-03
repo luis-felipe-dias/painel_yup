@@ -71,10 +71,32 @@ export function MessageInput({
     } catch (err: any) {
       // O backend explica o motivo (formato, tamanho, janela de 24h).
       // Mostrar isso é o que evita o atendente tentar de novo às cegas.
-      const detalhe =
-        err?.response?.data?.detail ||
-        'Não consegui enviar esse arquivo. Tente de novo.';
-      setErroArquivo(String(detalhe));
+      //
+      // `detail` vem em três formatos diferentes: string nos erros que
+      // escrevemos, ARRAY de objetos nos 422 de validação do FastAPI, e
+      // objeto no 409 da janela de 24h. Jogar tudo em String() imprime
+      // "[object Object]" na cara da atendente — foi o que aconteceu no
+      // primeiro teste do anexo, em 03/12/2026, e escondeu um 422 que
+      // teria apontado o problema na hora.
+      const bruto = err?.response?.data?.detail;
+      let detalhe = '';
+      if (typeof bruto === 'string') {
+        detalhe = bruto;
+      } else if (Array.isArray(bruto)) {
+        detalhe = bruto
+          .map((d: any) => d?.msg || d?.loc?.join('.') || '')
+          .filter(Boolean)
+          .join('; ');
+      } else if (bruto && typeof bruto === 'object') {
+        detalhe = [bruto.mensagem, bruto.saida].filter(Boolean).join(' ');
+      }
+      const status = err?.response?.status;
+      setErroArquivo(
+        detalhe ||
+          (status
+            ? `Não consegui enviar esse arquivo (erro ${status}).`
+            : 'Não consegui enviar esse arquivo. Tente de novo.'),
+      );
     } finally {
       setEnviandoArquivo(false);
     }

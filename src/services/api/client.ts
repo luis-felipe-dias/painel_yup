@@ -52,6 +52,19 @@ class WhatsAppApiClient {
     this.client.interceptors.request.use(
       (config) => {
         console.log(`📡 [WhatsApp] ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
+        // FormData NÃO pode sair como application/json.
+        //
+        // 03/12/2026: a instância define Content-Type: application/json
+        // como padrão. Quando o header vem da instância, o axios não o
+        // substitui sozinho num envio de FormData — e sem o boundary do
+        // multipart o FastAPI não encontra o campo do arquivo e responde
+        // 422. Foi exatamente o que o primeiro anexo levou.
+        //
+        // Apagar o header aqui faz o navegador escrever o
+        // "multipart/form-data; boundary=..." correto.
+        if (config.data instanceof FormData) {
+          delete config.headers['Content-Type'];
+        }
         return config;
       },
       (error) => Promise.reject(error)
@@ -118,6 +131,19 @@ class PainelApiClient {
         const token = localStorage.getItem("token");
         if (token) {
           config.headers.Authorization = `Bearer ${token}`;
+        }
+        // FormData NÃO pode sair como application/json.
+        //
+        // 03/12/2026: a instância define Content-Type: application/json
+        // como padrão. Quando o header vem da instância, o axios não o
+        // substitui sozinho num envio de FormData — e sem o boundary do
+        // multipart o FastAPI não encontra o campo do arquivo e responde
+        // 422. Foi exatamente o que o primeiro anexo levou.
+        //
+        // Apagar o header aqui faz o navegador escrever o
+        // "multipart/form-data; boundary=..." correto.
+        if (config.data instanceof FormData) {
+          delete config.headers['Content-Type'];
         }
         return config;
       },
