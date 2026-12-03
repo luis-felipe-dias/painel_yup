@@ -46,6 +46,18 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false }
 
   const isSelected = mensagensSelecionadas.some(m => m.id === mensagem.id);
 
+  // De onde vem a imagem do balão.
+  //
+  // 03/12/2026: anexo enviado pelo painel não tem `metadata.url`. O
+  // original vai para a Meta e sai do nosso disco de propósito — não
+  // existe URL para apontar. O que guardamos é a MINIATURA, embutida na
+  // própria mensagem. Sem olhar para ela, o balão caía no fallback e
+  // mostrava "Imagem indisponível" logo depois de o envio dar certo.
+  const fonteImagem = mensagem.metadata?.url || mensagem.miniatura;
+  // Miniatura é data URI: abrir em aba nova funciona, baixar não faz
+  // sentido. Só oferecemos o clique quando há arquivo de verdade.
+  const temArquivoOriginal = Boolean(mensagem.metadata?.url);
+
   const getAvatar = () => {
     if (isCliente) return <User className="w-4 h-4 text-foreground" />;
     if (isPepper) return <Bot className="w-4 h-4 text-afeto" />;
@@ -114,16 +126,21 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false }
       case "imagem":
         return (
           <div className="space-y-1">
-            {mensagem.metadata?.url && !imageError ? (
+            {fonteImagem && !imageError ? (
               <img
                 ref={imgRef}
-                src={mensagem.metadata.url}
+                src={fonteImagem}
                 alt={mensagem.metadata?.legenda || "Imagem"}
                 className={cn(
-                  "max-w-[300px] max-h-[400px] rounded-lg cursor-pointer hover:opacity-95 transition-opacity object-cover",
+                  "max-w-[300px] max-h-[400px] rounded-lg transition-opacity object-cover",
+                  temArquivoOriginal && "cursor-pointer hover:opacity-95",
                   !isLoaded && "min-h-[100px] bg-gray-100 dark:bg-gray-800"
                 )}
-                onClick={() => window.open(mensagem.metadata?.url, "_blank")}
+                onClick={
+                  temArquivoOriginal
+                    ? () => window.open(mensagem.metadata?.url, "_blank")
+                    : undefined
+                }
                 onError={handleMediaError}
                 onLoad={handleMediaLoad}
                 loading="lazy"

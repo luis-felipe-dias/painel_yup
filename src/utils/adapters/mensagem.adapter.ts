@@ -9,6 +9,7 @@ interface ApiMensagem {
   respondida: boolean;
   atendente?: string;
   atendente_perfil?: string;
+  sessao_id?: string;
   miniatura?: string;
   file_url?: string;
   file_name?: string;
@@ -70,6 +71,7 @@ export function adaptMensagem(apiMensagem: ApiMensagem, sessaoId: string, index:
     senderOriginal: apiMensagem.sender,
     atendente: apiMensagem.atendente,
     atendentePerfil: apiMensagem.atendente_perfil,
+    sessaoOrigem: apiMensagem.sessao_id,
     miniatura: apiMensagem.miniatura,
     // Guardar o índice original para referência
     index: index,

@@ -285,14 +285,42 @@ export function ConversaWindow({
 
   // Renderizar mensagens com ou sem checkbox
   const messageList = useMemo(() => {
-    return messages.map((msg) => (
-      <MensagemItem 
-        key={msg.id} 
-        mensagem={msg} 
-        sessaoId={sessao.id}
-        showCheckbox={modoSelecao}
-      />
-    ));
+    // A conversa mostrada é a do CONTATO, não a de uma sessão só. Quando
+    // o atendimento muda, entra uma linha discreta — sem ela as mensagens
+    // de ontem e as de hoje viram um bloco único e o atendente não
+    // percebe onde uma coisa acabou e outra começou.
+    let sessaoAnterior: string | undefined;
+
+    return messages.flatMap((msg, i) => {
+      const trocou =
+        i > 0 && msg.sessaoOrigem && msg.sessaoOrigem !== sessaoAnterior;
+      if (msg.sessaoOrigem) sessaoAnterior = msg.sessaoOrigem;
+
+      const bolha = (
+        <MensagemItem
+          key={msg.id}
+          mensagem={msg}
+          sessaoId={sessao.id}
+          showCheckbox={modoSelecao}
+        />
+      );
+
+      if (!trocou) return [bolha];
+
+      return [
+        <div
+          key={`sep-${msg.id}`}
+          className="flex items-center gap-3 my-4 select-none"
+        >
+          <div className="flex-1 h-px bg-border" />
+          <span className="text-[10px] uppercase tracking-wide text-muted-foreground/70">
+            novo atendimento
+          </span>
+          <div className="flex-1 h-px bg-border" />
+        </div>,
+        bolha,
+      ];
+    });
   }, [messages, sessao.id, modoSelecao]);
 
   // Função para pluralizar

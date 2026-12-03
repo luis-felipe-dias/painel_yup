@@ -19,6 +19,10 @@ export interface Message {
   // painel: o cliente recebe a mensagem e nada mais.
   atendente?: string;
   atendentePerfil?: string;
+  // De qual atendimento esta mensagem veio. A conversa na tela é do
+  // CONTATO inteiro; isto marca onde um atendimento terminou e o
+  // seguinte começou.
+  sessaoOrigem?: string;
   // Miniatura do anexo enviado pelo painel. O original foi para a Meta e
   // não ficou no servidor, então é isto que o histórico mostra.
   miniatura?: string;
