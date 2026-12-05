@@ -319,6 +319,10 @@ export const chatService = {
     // Mensagem que está sendo respondida: wamid + trecho para a bolha
     // otimista já nascer com a citação desenhada.
     responderA?: { messageId: string; preview: string },
+    // Vai junto para o backend marcar a posse no envio. Antes o painel
+    // avisava numa chamada à parte, e quando ela não acontecia a conversa
+    // ficava "sem dono" logo depois de ser respondida.
+    atendenteId?: string,
   ): Promise<Message> {
     const otimista: Message = {
       id: `pendente-${sessaoId}-${Date.now()}`,
@@ -346,6 +350,7 @@ export const chatService = {
         atendente_nome: atendente || 'Atendente',
         atendente_perfil: atendentePerfil || null,
         responder_a: responderA?.messageId || null,
+        atendente_id: atendenteId || null,
       });
       return otimista;
     } catch (error) {

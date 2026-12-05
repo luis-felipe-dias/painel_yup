@@ -20,6 +20,7 @@ interface ApiMensagem {
   reference_preview?: string;
   message_id?: string;
   reference_message_id?: string;
+  reference_autor?: 'cliente' | 'pepper' | 'atendente';
   [key: string]: any;
 }
 
@@ -83,6 +84,7 @@ export function adaptMensagem(apiMensagem: ApiMensagem, sessaoId: string, index:
     referencePreview: apiMensagem.reference_preview,
     messageId: apiMensagem.message_id,
     referenceMessageId: apiMensagem.reference_message_id,
+    referenceAutor: apiMensagem.reference_autor,
   };
 }
 

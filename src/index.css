@@ -414,3 +414,30 @@ html, body {
     gap: 0.5rem;
   }
 }
+
+/* ---------------------------------------------------------------------
+   FUNDO DA CONVERSA — o doodle do WhatsApp, na identidade da Yup
+   ---------------------------------------------------------------------
+   O WhatsApp tem um padrão atrás das mensagens e ninguém repara nele —
+   é esse o ponto: dá profundidade à tela sem disputar leitura. Aqui o
+   padrão é feito com os NOSSOS ícones autorais (estrela, coração, nuvem,
+   balão, pipa), nos arquivos da marca, a 16% de opacidade.
+
+   `screen` no tema escuro: o tile é Noite Serena, quase preto. Sobre
+   fundo escuro ele sumiria por completo; o blend inverte a conta e o
+   traço volta a aparecer, discreto, sem precisar de um segundo arquivo.  */
+.fundo-conversa {
+  background-image: url('/fundo-conversa.png');
+  background-repeat: repeat;
+  background-size: 260px 260px;
+}
+
+.dark .fundo-conversa,
+[data-theme='dark'] .fundo-conversa {
+  background-blend-mode: screen;
+}
+
+/* Quem pediu menos movimento também não quer textura piscando ao rolar. */
+@media (prefers-reduced-motion: reduce) {
+  .fundo-conversa { background-attachment: scroll; }
+}

@@ -12,9 +12,7 @@ import { useMessageSelection } from '../../../contexts/MessageSelectionContext';
 import { cn } from '../../../utils/cn';
 import { 
   ArrowLeft, 
-  Phone, 
   MoreVertical, 
-  Search, 
   User,
   Loader2,
   ArrowDown,
@@ -26,11 +24,13 @@ import {
   Square,
   Share2,
   Users,
-  Bot
+  Bot,
+  ArrowRightLeft
 } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { EncaminharPopover } from './EncaminharPopover';
 import { TransferirSetorPopover } from './TransferirSetorPopover';
+import { Popover, PopoverTrigger, PopoverContent } from '../../../components/ui/Popover';
 
 interface ConversaWindowProps {
   sessao: Sessao;
@@ -67,6 +67,7 @@ export function ConversaWindow({
   const [atendenteAtual, setAtendenteAtual] = useState<string | null>(atendenteNome || null);
   const [atendenteIdAtual, setAtendenteIdAtual] = useState<string | null>(atendenteId || null);
   const [modoSelecao, setModoSelecao] = useState(false);
+  const [menuAberto, setMenuAberto] = useState(false);
   // CITAÇÃO (04/12/2026): mensagem que o atendente clicou para responder.
   // Vive aqui porque duas pontas precisam dela — a barra em cima do campo
   // de digitação e o envio, que manda o wamid junto.
@@ -170,6 +171,7 @@ export function ConversaWindow({
         respondendoA
           ? { messageId: respondendoA.messageId, preview: respondendoA.preview }
           : undefined,
+        atendenteIdAtual || undefined,
       );
       // Só limpa depois do envio dar certo: se falhar, a citação continua
       // na tela e o atendente tenta de novo sem remontar nada.
@@ -373,10 +375,15 @@ export function ConversaWindow({
   return (
     <div className="relative flex h-full flex-col bg-background/35">
       {/* Header */}
-      {/* min-h no lugar de h fixo: com nome + status + "Atendente: Fulano"
-          sao tres linhas, e 52px cortava a terceira. O cabecalho ja
-          transbordava antes dos controles novos. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2 min-h-[52px] glass shrink-0 rounded-none border-x-0 border-t-0 z-10">
+      {/* CABEÇALHO EM DUAS LINHAS FIXAS (04/12/2026)
+          Antes era `flex-wrap` com três linhas de texto e até nove
+          controles soltos. No celular ele quebrava em três faixas e comia
+          a tela de conversa — e a atendente lia "Atendente: Fulano" numa
+          linha só pra isso.
+          Agora: avatar + nome em cima, tudo o que é contexto (status,
+          telefone, quem atende) numa segunda linha de 12px, e as ações
+          raras recolhidas no menu. Altura previsível, sem salto. */}
+      <div className="flex items-center gap-2 sm:gap-3 px-3 sm:px-4 h-16 glass shrink-0 rounded-none border-x-0 border-t-0 z-10">
         <Button
           variant="ghost"
           size="icon"
@@ -386,7 +393,7 @@ export function ConversaWindow({
           <ArrowLeft className="w-5 h-5" />
         </Button>
         
-        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-primary to-brincadeira flex items-center justify-center shrink-0 overflow-hidden">
+        <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gradient-to-br from-primary to-brincadeira flex items-center justify-center shrink-0 overflow-hidden">
           {sessao.isGroup ? (
             <Users className="w-5 h-5 text-white" />
           ) : sessao.nome ? (
@@ -399,7 +406,7 @@ export function ConversaWindow({
         </div>
         
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap">
             <span className="font-semibold text-[15px] text-foreground truncate">
               {sessao.nome}
             </span>
@@ -414,141 +421,76 @@ export function ConversaWindow({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1 text-[13px] text-muted-foreground">
+          {/* SEGUNDA LINHA — tudo o que é contexto, junto e em 12px.
+              O telefone sai no celular: ocupa metade da linha e ninguém
+              disca a partir dele com o dedo. Quem precisa abre o contato. */}
+          {/* `whitespace-nowrap` não é detalhe: sem ele o flex quebra
+              "Em atendimento" no meio e o cabeçalho ganha uma terceira
+              linha de volta — exatamente o que estávamos resolvendo.
+              No celular sobra só o status: o telefone ninguém disca daqui,
+              e o nome de quem atende já aparece em cada bolha da conversa,
+              então repetir no topo era gastar a linha inteira para dizer
+              duas vezes a mesma coisa. */}
+          <div className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12px] text-muted-foreground">
             <span className={cn(
-              "w-1.5 h-1.5 rounded-full",
+              "w-1.5 h-1.5 shrink-0 rounded-full",
               sessao.status === "online" ? "bg-atendendo" : "bg-muted-foreground"
             )} />
-            <span>{getStatusText()}</span>
-            <span className="mx-1">•</span>
-            <span>{formatPhone(sessao.telefone)}</span>
+            <span className="truncate">{getStatusText()}</span>
+            <span className="hidden sm:inline">•</span>
+            <span className="hidden sm:inline">{formatPhone(sessao.telefone)}</span>
+            {atendenteAtual && (
+              <>
+                <span className="hidden sm:inline">•</span>
+                <span className="hidden sm:flex items-center gap-1 truncate text-accent-foreground">
+                  <UserIcon className="w-3 h-3 shrink-0" />
+                  {atendenteAtual}
+                </span>
+              </>
+            )}
           </div>
-          {atendenteAtual && (
-            <div className="flex items-center gap-1 text-[11px] text-accent-foreground">
-              <UserIcon className="w-3 h-3" />
-              <span>Atendente: {atendenteAtual}</span>
-            </div>
-          )}
         </div>
 
-        <div className="flex items-center gap-1">
-          {/* Botão de seleção múltipla */}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleModoSelecao}
-            className={cn(
-              "hover:bg-surface-muted rounded-full transition-all",
-              modoSelecao ? "text-accent-foreground bg-accent/12" : "text-accent-foreground"
-            )}
-            title={modoSelecao ? "Desativar seleção" : "Selecionar mensagens"}
-          >
-            {modoSelecao ? (
-              <CheckSquare className="w-5 h-5" />
-            ) : (
-              <Square className="w-5 h-5" />
-            )}
-          </Button>
+        {/* AÇÕES — duas à vista, o resto no menu.
+            Eram nove controles soltos disputando a mesma linha, e um
+            deles (a lupa) não tinha onClick nenhum: botão morto, igual
+            ao microfone da barra de digitar. O critério para ficar à
+            vista é uso diário; o que é raro ou perigoso desceu para o
+            menu, onde precisa de um toque a mais de propósito. */}
+        <div className="flex items-center gap-1 shrink-0">
 
-          {/* Botão encaminhar múltiplo - aparece apenas em modo seleção */}
+          {/* O que o cliente está esperando vem antes de qualquer botão:
+              é a única informação do cabeçalho que muda a ordem da fila. */}
+          {sessao.aguardandoAtendente ? (
+            <span className="flex items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
+              <AlertCircle className="w-3 h-3" />
+              <span className="hidden sm:inline">Aguardando</span>
+            </span>
+          ) : tempoUltimaInteracao > 0 ? (
+            <span className="hidden sm:flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+              <Clock className="w-3 h-3" />
+              {tempoUltimaInteracao}m
+            </span>
+          ) : null}
+
+          {/* Encaminhar: só existe quando há mensagem selecionada. */}
           {modoSelecao && mensagensSelecionadas.length > 0 && (
-            <EncaminharPopover
-              sessaoOrigemId={sessao.id}
-            >
+            <EncaminharPopover sessaoOrigemId={sessao.id}>
               <Button
                 variant="ghost"
                 size="icon"
-                className="hover:bg-surface-muted rounded-full text-accent-foreground"
+                title="Encaminhar selecionadas"
+                className="rounded-full text-accent-foreground hover:bg-surface-muted"
               >
                 <Share2 className="w-5 h-5" />
               </Button>
             </EncaminharPopover>
           )}
 
-          {!sessao.isGroup && !sessao.aguardandoAtendente && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleCancelarAtendimento}
-              disabled={isCanceling || !podeCancelar.pode}
-              className={cn(
-                "rounded-full px-3 py-1 h-8 text-[13px] font-medium transition-all duration-200",
-                podeCancelar.pode 
-                  ? "text-destructive hover:bg-destructive/10 "
-                  : "text-muted-foreground cursor-not-allowed opacity-60"
-              )}
-              title={podeCancelar.motivo}
-            >
-              {isCanceling ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <>
-                  <XCircle className="w-4 h-4 mr-1" />
-                  {podeCancelar.pode ? 'Cancelar' : `${Math.ceil(tempoRestante)}min`}
-                </>
-              )}
-            </Button>
-          )}
-          
-          {/* Encerra a conversa, qualquer que seja.
-
-              02/12/2026: a condição era `sessao.iniciadaPorAtendente`, então
-              o botão só existia nas conversas que o atendente tinha começado
-              pelo painel — que são a minoria. Numa conversa normal, aberta
-              pelo cliente, não havia como finalizar: o "Cancelar" acima só
-              aparece dentro da janela dos 30min de bot suspenso e some
-              depois, deixando a conversa sem saída nenhuma.
-
-              O backend nunca teve essa restrição: POST /sessoes/{id}/finalizar
-              aceita qualquer sessão. A trava era só de tela. */}
-          {!sessao.isGroup && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleFinalizarAtendimento}
-              disabled={isFinalizing}
-              className="rounded-full px-3 py-1 h-8 text-[13px] font-medium text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all duration-200"
-              title="Encerra esta conversa. O cliente pode reabrir escrevendo de novo."
-            >
-              {isFinalizing ? <Loader2 className="w-4 h-4 animate-spin" /> : "Finalizar"}
-            </Button>
-          )}
-
-          {!sessao.aguardandoAtendente && tempoUltimaInteracao > 0 && (
-            <div className="flex items-center gap-1 text-[11px] text-muted-foreground bg-surface-muted px-2 py-0.5 rounded-full">
-              <Clock className="w-3 h-3" />
-              <span>{tempoUltimaInteracao}m</span>
-            </div>
-          )}
-
-          {sessao.aguardandoAtendente && (
-            <div className="flex items-center gap-1 text-[11px] text-destructive bg-destructive/10 px-2 py-0.5 rounded-full">
-              <AlertCircle className="w-3 h-3" />
-              <span>Aguardando</span>
-            </div>
-          )}
-
-          {sessao.statusOriginal === 'humano' && !sessao.isGroup && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleDevolverAoBot}
-              disabled={isDevolvendo}
-              title="Devolver esta conversa para a Peper"
-              className="hover:bg-surface-muted rounded-full text-accent-foreground gap-1.5"
-            >
-              {isDevolvendo ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Bot className="w-4 h-4" />
-              )}
-              <span className="hidden sm:inline text-xs">Devolver ao bot</span>
-            </Button>
-          )}
-
-          <Button variant="ghost" size="icon" className="hover:bg-surface-muted rounded-full text-accent-foreground">
-            <Search className="w-5 h-5" />
-          </Button>
+          {/* Transferir de setor ganhou ícone próprio: estava atrás de um
+              "⋯", que não diz nada sobre transferir. Com a Peper
+              classificando a área sozinha, esta é a correção manual
+              dela — vai ser usada todo dia. */}
           {!sessao.isGroup && (
             <TransferirSetorPopover
               sessaoId={sessao.id}
@@ -559,12 +501,103 @@ export function ConversaWindow({
                 variant="ghost"
                 size="icon"
                 title="Transferir para outro setor"
-                className="hover:bg-surface-muted rounded-full text-accent-foreground"
+                className="rounded-full text-accent-foreground hover:bg-surface-muted"
               >
-                <MoreVertical className="w-5 h-5" />
+                <ArrowRightLeft className="w-5 h-5" />
               </Button>
             </TransferirSetorPopover>
           )}
+
+          {/* Finalizar fica à vista no desktop: é o fim normal de toda
+              conversa e esconder isso foi exatamente o que te fez
+              perguntar "cadê o botão de finalizar". */}
+          {!sessao.isGroup && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={handleFinalizarAtendimento}
+              disabled={isFinalizing}
+              className="hidden sm:flex h-8 rounded-full px-3 text-[13px] font-medium text-muted-foreground transition-all hover:bg-destructive/10 hover:text-destructive"
+              title="Encerra esta conversa. O cliente pode reabrir escrevendo de novo."
+            >
+              {isFinalizing ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Finalizar'}
+            </Button>
+          )}
+
+          <Popover open={menuAberto} onOpenChange={setMenuAberto}>
+            <PopoverTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                title="Mais ações"
+                className="rounded-full text-accent-foreground hover:bg-surface-muted"
+              >
+                <MoreVertical className="w-5 h-5" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-60 p-1.5">
+              <button
+                type="button"
+                onClick={() => { setMenuAberto(false); toggleModoSelecao(); }}
+                className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] text-foreground hover:bg-surface-muted"
+              >
+                {modoSelecao
+                  ? <CheckSquare className="h-[18px] w-[18px] text-accent-foreground" />
+                  : <Square className="h-[18px] w-[18px] text-muted-foreground" />}
+                {modoSelecao ? 'Sair da seleção' : 'Selecionar mensagens'}
+              </button>
+
+              {sessao.statusOriginal === 'humano' && !sessao.isGroup && (
+                <button
+                  type="button"
+                  onClick={() => { setMenuAberto(false); handleDevolverAoBot(); }}
+                  disabled={isDevolvendo}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] text-foreground hover:bg-surface-muted disabled:opacity-50"
+                >
+                  {isDevolvendo
+                    ? <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                    : <Bot className="h-[18px] w-[18px] text-muted-foreground" />}
+                  Devolver para a Peper
+                </button>
+              )}
+
+              {/* Cancelar só vale dentro dos 30 min de posse; fora disso
+                  o próprio botão explica quanto falta, em vez de sumir. */}
+              {!sessao.isGroup && !sessao.aguardandoAtendente && (
+                <button
+                  type="button"
+                  onClick={() => { if (podeCancelar.pode) { setMenuAberto(false); handleCancelarAtendimento(); } }}
+                  disabled={isCanceling || !podeCancelar.pode}
+                  title={podeCancelar.motivo}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] text-destructive hover:bg-destructive/10 disabled:cursor-not-allowed disabled:text-muted-foreground disabled:hover:bg-transparent"
+                >
+                  {isCanceling
+                    ? <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                    : <XCircle className="h-[18px] w-[18px]" />}
+                  {podeCancelar.pode
+                    ? 'Cancelar atendimento'
+                    : `Cancelar (em ${Math.ceil(tempoRestante)} min)`}
+                </button>
+              )}
+
+              {/* No celular Finalizar mora aqui: é irreversível para o
+                  cliente e não pode ficar ao alcance de um polegar
+                  distraído no meio da conversa. */}
+              {!sessao.isGroup && (
+                <button
+                  type="button"
+                  onClick={() => { setMenuAberto(false); handleFinalizarAtendimento(); }}
+                  disabled={isFinalizing}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[14px] text-foreground hover:bg-destructive/10 hover:text-destructive disabled:opacity-50 sm:hidden"
+                >
+                  {isFinalizing
+                    ? <Loader2 className="h-[18px] w-[18px] animate-spin" />
+                    : <XCircle className="h-[18px] w-[18px] text-muted-foreground" />}
+                  Finalizar conversa
+                </button>
+              )}
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
 
@@ -599,7 +632,7 @@ export function ConversaWindow({
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto scrollbar-custom px-4 py-3"
+        className="fundo-conversa flex-1 overflow-y-auto scrollbar-custom px-4 py-3"
       >
         <div className="space-y-1 max-w-4xl mx-auto">
           {messageList}

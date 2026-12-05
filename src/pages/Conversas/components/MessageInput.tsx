@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Button } from '../../../components/ui/Button';
-import { Send, Paperclip, Smile, Mic, Zap, Clock, Camera, Loader2, CornerUpLeft, X } from 'lucide-react';
+import { Send, Paperclip, Smile, Zap, Clock, Camera, Loader2, CornerUpLeft, X } from 'lucide-react';
 import EmojiPicker from 'emoji-picker-react';
 import { cn } from '../../../utils/cn';
 import { RespostaRapidaPicker } from './RespostaRapidaPicker';
@@ -262,7 +262,19 @@ export function MessageInput({
           </button>
         </div>
       )}
-      <form onSubmit={handleSubmit} className="flex items-end gap-2 max-w-4xl mx-auto relative">
+      {/* A BARRA, NO GESTO QUE A EQUIPE JÁ TEM NA MÃO (04/12/2026)
+          Modelo: o próprio WhatsApp. Os ícones moram DENTRO da pílula do
+          campo e a ação principal é um círculo destacado fora dela. Isso
+          devolve largura ao texto sem esconder nada atrás de menu, e
+          dispensa aprender uma barra nova: a mão já sabe onde tocar.
+
+          Duas trocas conscientes em relação ao WhatsApp:
+          · o microfone sai (o painel não grava áudio — botão que promete
+            e não cumpre é pior que botão ausente);
+          · no celular, o lugar do emoji é do RAIO das respostas rápidas.
+            Emoji o teclado do aparelho já tem; resposta pronta, não — e é
+            ela que faz a atendente despachar em segundos. */}
+      <form onSubmit={handleSubmit} className="relative mx-auto flex max-w-4xl items-end gap-2">
         <input
           ref={arquivoRef}
           type="file"
@@ -278,35 +290,33 @@ export function MessageInput({
           capture="environment"
           onChange={handleArquivo}
         />
-        <div className="flex items-center gap-1">
+
+        {/* A pílula: borda e fundo ficam AQUI, não no textarea, para os
+            ícones viverem dentro dela. `items-end` mantém os ícones
+            colados na base quando o texto cresce para várias linhas. */}
+        <div
+          className={cn(
+            'flex flex-1 items-end gap-0.5 rounded-2xl border border-border/70 bg-surface px-1.5 py-1 transition-colors focus-within:border-brincadeira/60',
+            bloqueado && 'opacity-60'
+          )}
+        >
+          {/* Emoji — só do tablet para cima. */}
           <Button
+            ref={emojiButtonRef}
             type="button"
             variant="ghost"
             size="icon"
-            title={bloqueado ? 'Janela de 24h encerrada' : 'Anexar arquivo'}
-            disabled={bloqueado || enviandoArquivo || !onAnexar}
-            onClick={() => arquivoRef.current?.click()}
-            className="rounded-full hover:bg-surface text-muted-foreground"
-          >
-            {enviandoArquivo ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
-            ) : (
-              <Paperclip className="w-5 h-5" />
+            title="Emoji"
+            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
+            className={cn(
+              'hidden sm:flex h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-surface-muted',
+              showEmojiPicker && 'bg-accent-soft text-accent-foreground'
             )}
-          </Button>
-
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            title={bloqueado ? 'Janela de 24h encerrada' : 'Tirar foto'}
-            disabled={bloqueado || enviandoArquivo || !onAnexar}
-            onClick={() => cameraRef.current?.click()}
-            className="rounded-full hover:bg-surface text-muted-foreground"
           >
-            <Camera className="w-5 h-5" />
+            <Smile className="h-5 w-5" />
           </Button>
 
+          {/* Respostas rápidas: primeira coisa ao alcance do polegar. */}
           <Button
             type="button"
             variant="ghost"
@@ -318,30 +328,13 @@ export function MessageInput({
               inputRef.current?.focus();
             }}
             className={cn(
-              'rounded-full hover:bg-surface text-muted-foreground transition-all',
+              'h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-surface-muted',
               termoAtalho !== null && 'bg-accent-soft text-accent-foreground'
             )}
           >
-            <Zap className="w-5 h-5" />
+            <Zap className="h-5 w-5" />
           </Button>
 
-          <Button
-            ref={emojiButtonRef}
-            type="button"
-            variant="ghost"
-            size="icon"
-            title="Emoji"
-            onClick={() => setShowEmojiPicker(!showEmojiPicker)}
-            className={cn(
-              'rounded-full hover:bg-surface text-muted-foreground transition-all',
-              showEmojiPicker && 'bg-accent-soft text-accent-foreground'
-            )}
-          >
-            <Smile className="w-5 h-5" />
-          </Button>
-        </div>
-
-        <div className="flex-1 relative">
           <textarea
             ref={inputRef}
             value={message}
@@ -350,40 +343,60 @@ export function MessageInput({
             placeholder={
               bloqueado
                 ? 'Janela de 24h encerrada — só modelo aprovado'
-                : 'Digite uma mensagem, ou / para resposta rápida...'
+                : 'Mensagem, ou / para resposta rápida'
             }
             rows={1}
-            className="foco-anel max-h-[120px] min-h-[42px] w-full resize-none rounded-xl border border-border/70 bg-surface px-4 py-2.5 pr-12 text-[14px] text-foreground outline-none placeholder:text-muted-foreground"
+            // 16px NÃO É CAPRICHO: abaixo disso o Safari do iPhone dá zoom
+            // sozinho ao focar o campo e a tela inteira salta.
+            className="max-h-[120px] min-h-[36px] flex-1 resize-none self-center border-0 bg-transparent px-1 py-2 text-[16px] text-foreground outline-none placeholder:text-muted-foreground sm:text-[14px]"
             disabled={isSending || bloqueado}
-            style={{ height: '42px' }}
           />
-          {message.trim() && (
-            <Button
-              type="submit"
-              size="icon"
-              disabled={!message.trim() || isSending || bloqueado}
-              className="absolute right-1 bottom-1 rounded-full bg-primary hover:opacity-90 text-primary-foreground w-8 h-8"
-            >
-              {isSending ? (
-                <div className="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin" />
-              ) : (
-                <Send className="w-4 h-4" />
-              )}
-            </Button>
-          )}
-        </div>
 
-        {!message.trim() && (
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            title="Áudio"
-            className="rounded-full hover:bg-surface text-muted-foreground"
+            title={bloqueado ? 'Janela de 24h encerrada' : 'Anexar arquivo'}
+            disabled={bloqueado || enviandoArquivo || !onAnexar}
+            onClick={() => arquivoRef.current?.click()}
+            className="h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-surface-muted"
           >
-            <Mic className="w-5 h-5" />
+            {enviandoArquivo ? (
+              <Loader2 className="h-5 w-5 animate-spin" />
+            ) : (
+              <Paperclip className="h-5 w-5" />
+            )}
           </Button>
-        )}
+
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            title={bloqueado ? 'Janela de 24h encerrada' : 'Tirar foto'}
+            disabled={bloqueado || enviandoArquivo || !onAnexar}
+            onClick={() => cameraRef.current?.click()}
+            className="h-9 w-9 shrink-0 rounded-full text-muted-foreground hover:bg-surface-muted"
+          >
+            <Camera className="h-5 w-5" />
+          </Button>
+        </div>
+
+        {/* ENVIAR — o círculo da marca, sempre no mesmo lugar.
+            É o único elemento colorido do rodapé de propósito: numa barra
+            onde tudo brilha, nada brilha. */}
+        <Button
+          type="submit"
+          size="icon"
+          disabled={!message.trim() || isSending || bloqueado}
+          title="Enviar"
+          className="h-11 w-11 shrink-0 rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-40"
+        >
+          {isSending ? (
+            <div className="h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+          ) : (
+            <Send className="h-[18px] w-[18px]" />
+          )}
+        </Button>
 
         {termoAtalho !== null && (
           <RespostaRapidaPicker

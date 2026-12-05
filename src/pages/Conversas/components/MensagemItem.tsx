@@ -32,6 +32,16 @@ interface MensagemItemProps {
   onResponder?: (mensagem: Message) => void;
 }
 
+// Quem escreveu a mensagem citada, no nome que a equipe usa.
+// Sem autor conhecido o rótulo é neutro: a citação veio de uma mensagem
+// antiga, gravada antes de guardarmos o identificador do WhatsApp.
+function nomeDoCitado(autor?: 'cliente' | 'pepper' | 'atendente'): string {
+  if (autor === 'cliente') return 'Cliente';
+  if (autor === 'pepper') return 'Peper';
+  if (autor === 'atendente') return 'Equipe Yup';
+  return 'Em resposta a';
+}
+
 const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, onResponder }: MensagemItemProps) => {
   const [imageError, setImageError] = useState(false);
   const [mediaError, setMediaError] = useState(false);
@@ -347,29 +357,49 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
 
         <div className={cn(
           "rounded-lg px-3.5 py-2 shadow-sm",
+          // CONTRASTE (04/12/2026) — texto Noite Serena, não Toque de Afeto.
+          // Medido: creme sobre o verde Folha dá 1.99:1, quando o mínimo
+          // legível é 4.5:1. Na prática a frase sumia dentro da bolha, e
+          // em tela de celular no sol era ilegível. Noite Serena sobre o
+          // mesmo verde dá 6.52:1, e sobre o rosa da Peper dá 4.73:1 —
+          // passa nos dois temas, sem sair da paleta da marca.
           isFromMe
-            ? "bg-folha dark:bg-brincadeira text-afeto dark:text-afeto"
+            ? "bg-folha dark:bg-brincadeira text-noite"
             : "bg-secondary dark:bg-surface-muted text-foreground",
-          isPepper && "bg-brincadeira dark:bg-brincadeira text-afeto dark:text-afeto"
+          isPepper && "bg-brincadeira dark:bg-brincadeira text-noite"
         )}>
           {/* Resposta a um Status/story ou a uma mensagem anterior */}
+          {/* CITAÇÃO — no formato do WhatsApp (04/12/2026)
+              Barra grossa à esquerda, nome de quem escreveu em cima e o
+              trecho embaixo. O nome é o que faltava: ler "a gente entrega
+              quinta" sem saber se quem prometeu foi a Peper ou um colega
+              muda o que o atendente responde em seguida. */}
           {(mensagem.isStatusReply || mensagem.referencePreview || mensagem.referenceMessageId) && (
             <div className={cn(
-              "flex items-start gap-1.5 text-xs rounded px-2 py-1 mb-1.5 border-l-2",
+              "mb-1.5 overflow-hidden rounded-md border-l-[3px] px-2 py-1 text-xs",
               isFromMe
-                ? "bg-black/10 border-white/40"
-                : "bg-black/5 dark:bg-surface/5 border-border dark:border-border"
+                ? "border-white/60 bg-black/10"
+                : "border-brincadeira bg-black/5 dark:bg-surface/10"
             )}>
               {mensagem.isStatusReply ? (
-                <>
-                  <Circle className="w-3 h-3 mt-0.5 shrink-0" />
-                  <span className="italic opacity-80">Resposta a um Status</span>
-                </>
+                <span className="flex items-center gap-1.5 italic opacity-80">
+                  <Circle className="w-3 h-3 shrink-0" />
+                  Resposta a um Status
+                </span>
               ) : (
                 <>
-                  <CornerUpLeft className="w-3 h-3 mt-0.5 shrink-0" />
-                  <span className={cn("line-clamp-2", mensagem.referencePreview ? "opacity-80" : "opacity-60 italic")}>
-                    {mensagem.referencePreview || 'Respondeu a uma mensagem anterior'}
+                  <div className={cn(
+                    "mb-0.5 flex items-center gap-1 text-[11px] font-semibold",
+                    isFromMe ? "opacity-90" : "text-brincadeira"
+                  )}>
+                    <CornerUpLeft className="h-3 w-3 shrink-0" />
+                    {nomeDoCitado(mensagem.referenceAutor)}
+                  </div>
+                  <span className={cn(
+                    "line-clamp-2 block",
+                    mensagem.referencePreview ? "opacity-80" : "italic opacity-60"
+                  )}>
+                    {mensagem.referencePreview || 'Mensagem anterior'}
                   </span>
                 </>
               )}
@@ -385,7 +415,7 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
             <div
               className={cn(
                 "text-[10px] mt-1 flex items-center gap-1",
-                isFromMe ? "text-afeto/70 justify-end" : "text-muted-foreground/70"
+                isFromMe ? "text-noite/70 justify-end" : "text-muted-foreground/70"
               )}
             >
               <UserCheck className="w-3 h-3 shrink-0" />
@@ -399,7 +429,7 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
           <div className="flex items-center justify-end gap-1 mt-1">
             <span className={cn(
               "text-[10px]",
-              isFromMe ? "text-afeto/70" : "text-muted-foreground/70 text-muted-foreground/70"
+              isFromMe ? "text-noite/70" : "text-muted-foreground/70"
             )}>
               {formatTime(mensagem.dataHora)}
             </span>
@@ -408,7 +438,7 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
               <span className="text-[10px]">
                 <Check className={cn(
                   "w-3 h-3",
-                  isFromMe ? "text-afeto" : "text-folha-ink"
+                  isFromMe ? "text-noite" : "text-folha-ink"
                 )} />
               </span>
             )}
