@@ -37,6 +37,18 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
   // Paleta da marca aplicada por FUNÇÃO, não por cor solta:
   // Chama da Imaginação = quem está esperando · Folha de Aventuras = quem
   // já está sendo atendido · Bruma = encerrado.
+  // JANELA DE 24h FECHADA — o card esfria (08/12/2026)
+  //
+  // Decisão do Pablo: conversa que já não aceita resposta não pode
+  // disputar atenção com quem está esperando agora. Ela continua na
+  // lista — some nada, nem muda de lugar —, mas em tom apagado, para o
+  // olho bater primeiro no que ainda dá para resolver.
+  //
+  // Não é o mesmo que "finalizada": uma conversa pode estar aberta e com
+  // a janela fechada (o cliente sumiu por mais de um dia), e é esse o
+  // caso que mais enganava — card aceso, e nada a fazer sem modelo.
+  const janelaFechada = sessao.janela?.pode_texto_livre === false;
+
   const skin = {
     aguardando: {
       bar: "before:bg-aguardando",
@@ -103,6 +115,9 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
         "before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[3px] before:content-['']",
         skin.bar,
         skin.bg,
+        // `opacity` no card inteiro, e não cor por cor: mantém a leitura
+        // de estado (quem espera continua vermelho) só que recuada.
+        janelaFechada && !isActive && "opacity-55 saturate-50",
         isActive && "bg-accent-soft hover:bg-accent-soft ring-1 ring-inset ring-accent/40"
       )}
     >

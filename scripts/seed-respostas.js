@@ -15,12 +15,48 @@
  *   {primeiro_nome} {nome} {telefone} {atendente} {saudacao}
  */
 
+const fs = require('fs');
 const path = require('path');
 const { MongoClient } = require('mongodb');
-require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 
-const URI = process.env.VITE_MONGODB_URI || process.env.MONGODB_URI;
-const DB = process.env.MONGODB_DB || 'painel_yup';
+/**
+ * Lê o .env na unha, sem `dotenv`.
+ *
+ * O servidor não tem esse pacote instalado — o painel roda pelo PM2, que
+ * injeta as variáveis por fora. Exigir uma dependência nova para rodar um
+ * script de uma vez só é o tipo de coisa que trava o deploy às 19h, e o
+ * formato do arquivo são seis linhas de `CHAVE=valor`: não compensa.
+ */
+function lerEnv(arquivo) {
+  const fora = {};
+  let bruto;
+  try {
+    bruto = fs.readFileSync(arquivo, 'utf8');
+  } catch {
+    return fora;
+  }
+  for (const linha of bruto.split(/\r?\n/)) {
+    const limpa = linha.trim();
+    if (!limpa || limpa.startsWith('#')) continue;
+    const corte = limpa.indexOf('=');
+    if (corte < 1) continue;
+    const chave = limpa.slice(0, corte).trim();
+    let valor = limpa.slice(corte + 1).trim();
+    // Aspas são do formato do arquivo, não do valor.
+    if (
+      (valor.startsWith('"') && valor.endsWith('"')) ||
+      (valor.startsWith("'") && valor.endsWith("'"))
+    ) {
+      valor = valor.slice(1, -1);
+    }
+    fora[chave] = valor;
+  }
+  return fora;
+}
+
+const env = { ...lerEnv(path.join(__dirname, '..', '.env')), ...process.env };
+const URI = env.VITE_MONGODB_URI || env.MONGODB_URI;
+const DB = env.MONGODB_DB || 'painel_yup';
 
 const RESPOSTAS = [
   // ---------------------------------------------------------- Saudação
