@@ -24,7 +24,19 @@ interface UseChatReturn {
   scrollToBottom: (smooth?: boolean) => void;
 }
 
-const POLL_MS = 5000;
+// Conversa aberta: 3s. A diferença entre 5s e 3s não aparece em
+// consumo (é uma requisição local por conversa aberta), mas aparece na
+// sensação de quem está atendendo — 5s é tempo suficiente para o
+// atendente achar que travou e apertar F5.
+const POLL_MS = 3000;
+
+// Aba escondida: continua buscando, só que devagar. Antes PARAVA, e o
+// atendente voltava para uma conversa congelada — era metade da
+// sensação de "não atualiza". Aviso: o Chrome limita timer de aba
+// oculta a mais ou menos uma vez por minuto, então na prática este
+// número vira ~60s. Mantemos 30s porque é o teto útil; quando a aba
+// volta, o listener de visibilidade já busca na hora.
+const CICLOS_EM_SEGUNDO_PLANO = Math.round(30000 / POLL_MS);
 /** Teto do backoff: 12 ciclos de 5s = 1 minuto entre tentativas. */
 const CICLOS_PULADOS_MAX = 12;
 
@@ -154,6 +166,24 @@ export function useChat(sessaoId: string): UseChatReturn {
       ciclosPulandoRef.current = 0;
       if (error) setError(null);
       aplicarDiff(diff);
+
+      // REDE DE SEGURANÇA: a tela TEM que refletir o cache (14/12/2026).
+      //
+      // O diff é destrutivo: `updateCache` grava as novidades no cache e
+      // devolve o delta UMA vez. Quem recebeu, recebeu. Se o componente
+      // remontou (a lista de conversas re-renderiza o tempo todo), a
+      // instância velha ainda tinha o intervalo rodando: ela consumiu o
+      // diff e descartou, porque já estava desmontada. A instância nova
+      // pediu de novo, o cache respondeu "sem mudança" — e as mensagens
+      // novas nunca chegavam à tela. Só o F5 resolvia, porque recarregar
+      // refaz o estado a partir do cache inteiro.
+      //
+      // Então, além do delta, conferimos o total. É uma comparação de
+      // número por ciclo; quando bate, não re-renderiza nada.
+      const doCache = chatService.getCachedMessages(sessaoId);
+      if (doCache.length > 0) {
+        setMessages((prev) => (prev.length === doCache.length ? prev : doCache));
+      }
     } catch {
       errosSeguidosRef.current += 1;
       // Backoff: o servidor caiu, não adianta bater de 5 em 5 segundos.
@@ -228,11 +258,18 @@ export function useChat(sessaoId: string): UseChatReturn {
     //  - aba escondida não busca nada (o atendente não está olhando);
     //  - depois de erro, pula ciclos em progressão (backoff) em vez de
     //    bater no servidor caído a cada 5 segundos.
+    let ciclosOcultos = 0;
     const tick = () => {
-      if (document.visibilityState === 'hidden') return;
       if (ciclosPulandoRef.current > 0) {
         ciclosPulandoRef.current -= 1;
         return;
+      }
+      if (document.visibilityState === 'hidden') {
+        ciclosOcultos += 1;
+        if (ciclosOcultos < CICLOS_EM_SEGUNDO_PLANO) return;
+        ciclosOcultos = 0;
+      } else {
+        ciclosOcultos = 0;
       }
       buscarAtualizacoes();
     };
