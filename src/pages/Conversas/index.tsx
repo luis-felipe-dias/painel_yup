@@ -116,6 +116,20 @@ export default function Conversas() {
   const abrirSessao = (sessao: Sessao) => {
     console.log(`✅ Abrindo sessão: ${sessao.nome}`);
     setSessaoSelecionada(sessao);
+
+    // ABRIR E O QUE MARCA COMO LIDA (17/12/2026, Pablo)
+    //
+    // A alternativa era um botao "marcar como lida", e botao assim nao e
+    // clicado em dia cheio - o marcador nasceria mentindo. Abrir a
+    // conversa, por outro lado, e inevitavel.
+    //
+    // Nao esperamos a resposta nem travamos a tela: se o carimbo falhar,
+    // o pior que acontece e o card continuar aceso, que e o lado seguro
+    // do erro. O refetch e so para o card apagar sem precisar de F5.
+    sessoesService
+      .marcarLida(sessao.id, true)
+      .then(() => refetchSessoes())
+      .catch(() => undefined);
     if (window.innerWidth < 768) {
       setMobileView("conversation");
     }

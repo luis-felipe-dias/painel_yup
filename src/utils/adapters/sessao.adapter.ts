@@ -19,6 +19,7 @@ interface ApiSessao {
   atendimento?: string;
   etiquetas?: string[];
   dono?: string | null;
+  lida_por?: Record<string, string>;
   posse_expira_em?: string | null;
   pasta?: string;
   janela?: JanelaAtendimento;
@@ -75,6 +76,7 @@ export function adaptSessao(apiSessao: ApiSessao): Sessao {
     atendimento: apiSessao.atendimento === "peper" ? "peper" : "manual",
     etiquetas: apiSessao.etiquetas || [],
     dono: apiSessao.dono ?? null,
+    lidaPor: apiSessao.lida_por || {},
     posseExpiraEm: apiSessao.posse_expira_em ?? null,
     // Janela de 24h da Meta. Vai crua do backend porque quem decide a
     // regra é ele — o painel só desenha o que recebe.

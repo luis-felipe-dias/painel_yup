@@ -24,6 +24,41 @@ const MAPEAMENTO_SETORES: Record<string, string> = {
   'curriculo': 'rh'
 };
 
+/**
+ * LEITURA DA CONVERSA (17/12/2026, pedido do Pablo)
+ *
+ * "Eu nao sei qual cliente eu ja olhei." Nada no painel respondia isso:
+ * o card dizia "Em atendimento" para todas, inclusive para as que a
+ * Peper estava tocando sozinha.
+ *
+ * Quem marca e o ato de ABRIR a conversa, nao um botao. Botao de "marcar
+ * como lida" num dia corrido nao e clicado por ninguem; abrir a conversa
+ * e inevitavel. O botao existe para o caminho inverso: bati o olho,
+ * quero voltar depois.
+ */
+export function loginAtual(): string {
+  try {
+    const u = JSON.parse(localStorage.getItem("usuario") || "{}");
+    return String(u.login || u.nome || "adm").replace(/[.$]/g, "_");
+  } catch {
+    return "adm";
+  }
+}
+
+/**
+ * Nao existe rotina que "desmarque" quando chega mensagem nova: a conta
+ * e feita aqui, na hora de desenhar. Mensagem do cliente OU da Peper
+ * empurra `ultimaInteracao` para frente e o card reacende sozinho.
+ */
+export function estaNaoLida(sessao: Sessao): boolean {
+  const em = sessao.lidaPor?.[loginAtual()];
+  if (!em) return true;
+  const visto = new Date(em).getTime();
+  const ultima = new Date(sessao.ultimaInteracao).getTime();
+  if (Number.isNaN(visto) || Number.isNaN(ultima)) return false;
+  return ultima > visto;
+}
+
 export const sessoesService = {
   async listar(filter?: SessaoFilter, setoresPermitidos?: string[]): Promise<Sessao[]> {
     try {
@@ -205,6 +240,21 @@ export const sessoesService = {
       form,
     );
     return response.data;
+  },
+
+  /** Carimba (ou apaga) a leitura desta conversa para o login atual. */
+  async marcarLida(sessaoId: string, lida = true): Promise<boolean> {
+    try {
+      await whatsappApi.post(
+        `/human/sessoes/${sessaoId}/lida`,
+        {},
+        { params: { quem: loginAtual(), lida } },
+      );
+      return true;
+    } catch (error) {
+      console.error(`Erro ao marcar leitura da sessao ${sessaoId}:`, error);
+      return false;
+    }
   },
 
   async finalizarAtendimento(sessaoId: string): Promise<boolean> {

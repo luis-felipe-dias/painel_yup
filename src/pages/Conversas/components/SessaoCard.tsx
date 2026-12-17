@@ -1,5 +1,5 @@
 import { Sessao } from "../../../types/sessoes.types";
-import { getTempoEspera } from "../../../services/sessoes.service";
+import { getTempoEspera, estaNaoLida } from "../../../services/sessoes.service";
 import { cn } from "../../../utils/cn";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -98,7 +98,45 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
   // O rótulo continua dizendo o estado por extenso ("Em atendimento",
   // "Finalizada"), então nada de informação se perde — ela só sai da
   // camada que serve para varrer a lista em um segundo.
-  const skinUsada = sessao.aguardandoAtendente ? skin : {
+  // TRES NIVEIS, NESTA ORDEM (17/12/2026, desenho fechado com o Pablo)
+  //
+  //   vermelho = alguem esta esperando uma PESSOA, e ninguem pegou
+  //   verde    = tem coisa nova aqui que ninguem abriu ainda
+  //   cinza    = ja foi visto (ou a Peper esta dando conta sozinha)
+  //
+  // O verde e o mesmo "atendendo" que saiu de cena quando a cor passou a
+  // responder so "precisa de mim?". Ele volta com outro significado, e
+  // agora util: nao disputa com o vermelho, fica abaixo dele.
+  //
+  // O que reacende o verde nao e uma rotina, e a conta em `estaNaoLida`:
+  // mensagem nova (do cliente ou da Peper) empurra `ultimaInteracao`
+  // para frente do carimbo de leitura.
+  const naoLida = estaNaoLida(sessao);
+
+  // "EM ATENDIMENTO" ERA MENTIRA METADE DAS VEZES (17/12/2026, Pablo)
+  //
+  // O rotulo saia igual para a conversa que a Peper estava tocando
+  // sozinha e para a que a Marcela estava respondendo. Olhando a fila,
+  // nao dava para saber onde havia gente trabalhando.
+  //
+  // `statusOriginal === "ativa"` e exatamente "ainda no fluxo do bot".
+  // A excecao e a sessao que o ATENDENTE abriu: ela fica "ativa" de
+  // proposito (ver human.py), mas tem gente dentro.
+  const peperSozinha =
+    estado === "atendendo" &&
+    (sessao.statusOriginal || "").toLowerCase() === "ativa" &&
+    !sessao.iniciadaPorAtendente;
+
+  const skinNova = {
+    bar: "before:bg-atendendo",
+    bg: "bg-atendendo/[0.07] hover:bg-atendendo/[0.14]",
+    avatar: "bg-atendendo text-white",
+    ink: "text-atendendo-ink",
+    badge: "bg-atendendo-ink text-white",
+    Icone: skin.Icone,
+  };
+
+  const skinUsada = sessao.aguardandoAtendente ? skin : naoLida ? skinNova : {
     bar: "before:bg-finalizada",
     bg: "hover:bg-surface-muted",
     avatar: "bg-finalizada text-white",
@@ -107,12 +145,14 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
     Icone: skin.Icone,
   };
 
-  const StatusIcone = skinUsada.Icone;
+  const StatusIcone = peperSozinha ? Bot : skinUsada.Icone;
 
   const rotuloStatus =
     estado === "aguardando" ? "Aguardando atendente"
-      : estado === "atendendo" ? "Em atendimento"
-        : "Finalizada";
+      : estado === "finalizada" ? "Finalizada"
+        : peperSozinha ? "Peper atendendo"
+          : atendenteNome ? `Com ${atendenteNome}`
+            : "Em atendimento";
 
   const getTempoEsperaLabel = () => {
     if (tempoEspera < 1) return "Agora";
@@ -312,7 +352,7 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
               </span>
             )}
 
-            {atendenteNome && (
+            {atendenteNome && !rotuloStatus.startsWith("Com ") && (
               <span className="flex items-center gap-1 text-[12px] text-accent-foreground bg-accent-soft px-2 py-0.5 rounded-full">
                 <User className="w-3 h-3" />
                 {atendenteNome}

@@ -37,6 +37,13 @@ export interface Sessao {
   etiquetas?: string[];
   // Atendente dono da conversa (null = na fila, livre para pegar).
   dono?: string | null;
+  /**
+   * Quando cada login abriu esta conversa: { "adm": "2026-12-17T18:06:50" }.
+   * Mapa, e nao um carimbo so, porque a leitura da Marcela nao pode
+   * apagar o aviso do Pablo. Hoje todos entram como `adm` e o efeito e
+   * "a loja ja olhou"; quando cada um usar o seu login vira "eu ja olhei".
+   */
+  lidaPor?: Record<string, string>;
   // Enquanto no futuro, a Peper não responde esta conversa.
   posseExpiraEm?: string | null;
   pasta?: "entrada" | "concluidos" | "spam";

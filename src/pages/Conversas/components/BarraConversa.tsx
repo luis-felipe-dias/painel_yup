@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Archive, Bot, Check, Hand, Loader2, LogOut, User, UserCheck, UserX } from "lucide-react";
+import { Archive, Bot, Check, Hand, Loader2, LogOut, Mail, User, UserCheck, UserX } from "lucide-react";
 
 import { cn } from "../../../utils/cn";
 import { useToast } from "../../../hooks/useToast";
 import { Button } from "../../../components/ui/Button";
 import * as inbox from "../../../services/inbox.service";
+import { sessoesService } from "../../../services/sessoes.service";
 
 /**
  * A FAIXA DE ATENDIMENTO: de quem é a conversa e o que fazer com ela.
@@ -173,6 +174,26 @@ export function FaixaAtendimento({
           )}
         </Button>
       )}
+
+      {/* MARCAR COMO NAO LIDA (17/12/2026)
+          Abrir a conversa ja marca como lida - e por isso que este botao
+          faz o contrario. Bati o olho, nao vou resolver agora, quero que
+          ela continue acesa na fila. */}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        disabled={ocupado}
+        aria-label="Marcar como nao lida"
+        title="Marcar como não lida. Volta a aparecer acesa na fila."
+        onClick={() =>
+          agir(async () => {
+            const ok = await sessoesService.marcarLida(sessaoId, false);
+            if (!ok) throw new Error("Não consegui marcar como não lida.");
+          }, "Marcada como não lida.")
+        }
+      >
+        <Mail className="h-4 w-4" />
+      </Button>
 
       {/* Concluir e Spam so no largo. Em 926px sobram ~358px para a
           conversa: com eles na faixa, a frase de estado era truncada para
