@@ -150,7 +150,31 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
   // Peper levanta ao transferir.
   const chamando = precisaDeGente(sessao);
 
-  const skinUsada = chamando ? skin : naoLida ? skinNova : {
+  // A COR DE "PRECISA DE GENTE" E SEMPRE O VERMELHO (17/12/2026)
+  //
+  // Erro da primeira versao: `chamando` decidia SE o card acende, mas
+  // QUAL cor continuava saindo de `skin`, que e escolhida por `estado` -
+  // e `estado` so vira "aguardando" quando `aguardandoAtendente` e true.
+  //
+  // A Luara caiu exatamente nessa fresta: sem resposta desde as 12h37,
+  // mais de oito horas, `aguardandoAtendente` false porque a Peper nunca
+  // transferiu. O card subia para o topo da fila e aparecia VERDE, a cor
+  // de "a Peper esta dando conta". Ia para o lugar certo vestido de
+  // errado.
+  //
+  // Agora quem pede uma pessoa veste vermelho, tenha sido transferido ou
+  // nao. O verde fica so com o que ele sempre quis dizer: tem mensagem
+  // nova que ninguem abriu, e a Peper esta cuidando.
+  const skinChamando = {
+    bar: "before:bg-aguardando",
+    bg: "bg-aguardando/[0.06] hover:bg-aguardando/[0.12]",
+    avatar: "bg-aguardando text-white",
+    ink: "text-aguardando-ink",
+    badge: "bg-aguardando text-white",
+    Icone: AlertCircle,
+  };
+
+  const skinUsada = chamando ? skinChamando : naoLida ? skinNova : {
     bar: "before:bg-finalizada",
     bg: "hover:bg-surface-muted",
     avatar: "bg-finalizada text-white",
