@@ -183,7 +183,21 @@ export function SessaoList({
   const pastaDe = (s: Sessao): Pasta => {
     const gravada = (s.pasta ?? "entrada") as Pasta;
     if (gravada === "spam") return "spam";
-    const acabou = s.estado === "fechada" || s.statusOriginal === "finalizada";
+
+    // O QUE CONTA É O STATUS DO BACKEND, NÃO O `estado` DERIVADO.
+    //
+    // Erro da primeira versão (17/12/2026): usei `s.estado === "fechada"`.
+    // Mas o adaptador chama de "fechada" TODA sessão cujo status não é
+    // "humano" nem "aguardando_atendente" — e isso inclui `ativa`, que é
+    // justamente a conversa que a PEPER está atendendo agora. Resultado:
+    // quem estava sendo atendido pelo bot, dentro da janela, sumia da
+    // Entrada e ia parar em Concluídos. O contrário do que a fila
+    // precisa mostrar.
+    //
+    // Encerrada é só o que o backend declara encerrado. Conversa viva
+    // com a Peper fica na Entrada até acabar ou a janela fechar.
+    const ENCERRADAS = ["finalizada", "encerrada", "fechada", "concluida"];
+    const acabou = ENCERRADAS.includes((s.statusOriginal || "").toLowerCase());
     const janelaFechada = s.janela?.pode_texto_livre === false;
     return acabou || janelaFechada ? "concluidos" : gravada;
   };

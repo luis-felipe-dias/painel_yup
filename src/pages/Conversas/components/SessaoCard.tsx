@@ -28,11 +28,20 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
     ? Math.max(0, Math.floor((Date.now() - new Date(sessao.aguardandoDesde).getTime()) / 60000))
     : getTempoEspera(sessao);
 
+  // O RÓTULO SEGUE O STATUS DO BACKEND (17/12/2026)
+  //
+  // `sessao.estado` vem do adaptador, que chama de "fechada" tudo que
+  // não é atendimento humano — inclusive `ativa`, a conversa que a Peper
+  // está tocando agora. Com isso o card escrevia "Finalizada" numa
+  // conversa viva. Quem decide se acabou é o backend, e só ele.
+  const ENCERRADAS = ["finalizada", "encerrada", "fechada", "concluida"];
+  const encerrada = ENCERRADAS.includes((sessao.statusOriginal || "").toLowerCase());
+
   const estado: "aguardando" | "atendendo" | "finalizada" = sessao.aguardandoAtendente
     ? "aguardando"
-    : sessao.estado === "aberta"
-      ? "atendendo"
-      : "finalizada";
+    : encerrada
+      ? "finalizada"
+      : "atendendo";
 
   // Paleta da marca aplicada por FUNÇÃO, não por cor solta:
   // Chama da Imaginação = quem está esperando · Folha de Aventuras = quem
