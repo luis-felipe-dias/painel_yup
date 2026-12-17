@@ -163,8 +163,34 @@ export function SessaoList({
   /** Dono: o campo novo do bot vence; o mapa antigo do painel é reserva. */
   const donoDe = (s: Sessao) => s.dono ?? sessaoAtendenteMap?.get(s.id) ?? null;
 
+  /**
+   * A PASTA QUE VALE, não a que está gravada (17/12/2026, Pablo).
+   *
+   * Duas coisas tiravam a Entrada do sério. A primeira: sessões
+   * finalizadas continuavam aparecendo ali, porque o campo `pasta` só
+   * passou a ser gravado depois que muita conversa já existia — a
+   * Entrada virava um arquivo morto com "Finalizada" em metade das
+   * linhas. A segunda: conversa cuja janela de 24h da Meta fechou não
+   * aceita mais resposta livre. Ela pode estar "aberta" no banco e,
+   * na prática, não há nada a fazer — ocupar a Entrada com ela é
+   * oferecer trabalho que não existe.
+   *
+   * Então a pasta é DERIVADA na hora: acabou ou não dá mais para
+   * responder, vai para Concluídos. Nada é apagado e nada depende de
+   * migração no banco; o dia em que o backend gravar certo, isto aqui
+   * continua dando o mesmo resultado.
+   */
+  const pastaDe = (s: Sessao): Pasta => {
+    const gravada = (s.pasta ?? "entrada") as Pasta;
+    if (gravada === "spam") return "spam";
+    const acabou = s.estado === "fechada" || s.statusOriginal === "finalizada";
+    const janelaFechada = s.janela?.pode_texto_livre === false;
+    return acabou || janelaFechada ? "concluidos" : gravada;
+  };
+
   const daPasta = useMemo(
-    () => base.filter((s) => (s.pasta ?? "entrada") === pasta),
+    () => base.filter((s) => pastaDe(s) === pasta),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [base, pasta]
   );
 
@@ -179,7 +205,7 @@ export function SessaoList({
 
   const contagens = useMemo(() => {
     const porPasta: Record<string, number> = { entrada: 0, concluidos: 0, spam: 0 };
-    for (const s of base) porPasta[s.pasta ?? "entrada"] = (porPasta[s.pasta ?? "entrada"] || 0) + 1;
+    for (const s of base) porPasta[pastaDe(s)] = (porPasta[pastaDe(s)] || 0) + 1;
     return {
       pastas: porPasta,
       semDono: daPasta.filter((s) => !donoDe(s)).length,
@@ -204,6 +230,41 @@ export function SessaoList({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [daPasta, atribuicao, status, modo, etiquetaFiltro, sessaoAtendenteMap, atendenteAtualNome]);
+
+  /**
+   * ORDEM DA FILA (17/12/2026, decisão do Pablo)
+   *
+   * Dois blocos, nesta ordem:
+   *   1. quem espera uma pessoa (card vermelho)
+   *   2. quem a Peper está atendendo (cinza)
+   *
+   * Dentro de cada bloco, ORDEM DE CHEGADA: quem falou primeiro aparece
+   * primeiro. É contraintuitivo para quem vem de aplicativo de mensagem,
+   * onde o mais recente sobe — mas aqui a lista não é um chat, é uma
+   * FILA. Numa fila, quem chegou às 9h20 é atendido antes de quem chegou
+   * às 9h25, mesmo que o segundo tenha mandado mensagem agora. Ordenar
+   * pelo mais recente faz exatamente o contrário: premia quem insiste e
+   * esquece quem espera calado.
+   *
+   * O relógio de cada conversa é o INÍCIO dela (`aguardandoDesde` quando
+   * existe — o instante em que o cliente pediu gente — e `createdAt` nos
+   * demais), nunca a última mensagem.
+   */
+  const ordenadas = useMemo(() => {
+    const inicio = (s: Sessao) => {
+      const quando = s.aguardandoAtendente && s.aguardandoDesde
+        ? s.aguardandoDesde
+        : s.createdAt;
+      const t = new Date(quando).getTime();
+      return Number.isFinite(t) ? t : 0;
+    };
+    return [...visiveis].sort((a, b) => {
+      const esperaA = a.aguardandoAtendente ? 0 : 1;
+      const esperaB = b.aguardandoAtendente ? 0 : 1;
+      if (esperaA !== esperaB) return esperaA - esperaB;
+      return inicio(a) - inicio(b);
+    });
+  }, [visiveis]);
 
   const filtrosAtivos =
     (atribuicao !== "todos" ? 1 : 0) +
@@ -442,7 +503,7 @@ export function SessaoList({
           </div>
         ) : (
           <div className="divide-y divide-border/60">
-            {visiveis.map((s) => (
+            {ordenadas.map((s) => (
               <SessaoCard
                 key={s.id}
                 sessao={{ ...s, dono: donoDe(s) }}

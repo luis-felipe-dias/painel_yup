@@ -76,7 +76,29 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
     },
   }[estado];
 
-  const StatusIcone = skin.Icone;
+  // COR DIZ UMA COISA SÓ: "PRECISA DE MIM?" (17/12/2026, decisão do Pablo)
+  //
+  // Antes eram três cores — vermelho esperando, verde em atendimento,
+  // cinza encerrada. Na fila cheia isso vira enfeite: o atendente bate o
+  // olho e vê um varal colorido, sem saber onde agir. Agora só existe
+  // uma pergunta: alguém está esperando uma pessoa?
+  //
+  //   vermelho = sim, e ninguém pegou ainda
+  //   cinza    = não (a Peper está cuidando, ou já acabou)
+  //
+  // O rótulo continua dizendo o estado por extenso ("Em atendimento",
+  // "Finalizada"), então nada de informação se perde — ela só sai da
+  // camada que serve para varrer a lista em um segundo.
+  const skinUsada = sessao.aguardandoAtendente ? skin : {
+    bar: "before:bg-finalizada",
+    bg: "hover:bg-surface-muted",
+    avatar: "bg-finalizada text-white",
+    ink: "text-finalizada-ink",
+    badge: "bg-finalizada text-white",
+    Icone: skin.Icone,
+  };
+
+  const StatusIcone = skinUsada.Icone;
 
   const rotuloStatus =
     estado === "aguardando" ? "Aguardando atendente"
@@ -113,8 +135,8 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
         // sobrescrevia a borda. Assim a faixa fica sempre visível.
         "relative w-full text-left px-4 py-3 transition-colors duration-200",
         "before:absolute before:left-0 before:top-0 before:bottom-0 before:w-[3px] before:content-['']",
-        skin.bar,
-        skin.bg,
+        skinUsada.bar,
+        skinUsada.bg,
         // `opacity` no card inteiro, e não cor por cor: mantém a leitura
         // de estado (quem espera continua vermelho) só que recuada.
         janelaFechada && !isActive && "opacity-55 saturate-50",
@@ -126,7 +148,7 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
           <div
             className={cn(
               "w-11 h-11 rounded-full flex items-center justify-center font-semibold text-base",
-              skin.avatar
+              skinUsada.avatar
             )}
           >
             {/* Foto quando existe; inicial quando nao. Quem conversa pela
@@ -221,7 +243,7 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
                   className={cn(
                     "tnum rounded-full px-2 py-0.5 text-[11px] font-semibold",
                     estado === "aguardando" && tempoEspera >= 30
-                      ? skin.badge
+                      ? skinUsada.badge
                       : "text-muted-foreground"
                   )}
                   title="Tempo desde que o cliente entrou na fila"
@@ -266,7 +288,7 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
 
           {/* Linha 3 — status, setor, atendente, marcadores */}
           <div className="flex items-center flex-wrap gap-x-2 gap-y-1 mt-1.5">
-            <span className={cn("flex items-center gap-1.5 text-[12.5px] font-medium", skin.ink)}>
+            <span className={cn("flex items-center gap-1.5 text-[12.5px] font-medium", skinUsada.ink)}>
               <StatusIcone className="w-3.5 h-3.5" />
               {rotuloStatus}
             </span>
