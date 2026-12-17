@@ -158,7 +158,45 @@ export function SessaoList({
     enabled: debouncedSearch.length > 0,
   });
 
-  const base = debouncedSearch ? searchResults : sessoes;
+  const baseBruta = debouncedSearch ? searchResults : sessoes;
+
+  /**
+   * UMA LINHA POR CLIENTE (17/12/2026, pedido do Pablo)
+   *
+   * O Luis apareceu em Concluidos, mandou mensagem, e continuou em
+   * Concluidos. Nao era bug de pasta: o backend abre uma SESSAO NOVA
+   * quando o cliente volta a escrever, e a antiga fica onde estava. O
+   * painel mostrava as duas - a velha parada em Concluidos e a nova na
+   * Entrada -, e a velha e a que chamava a atencao, porque e a que tem
+   * historico.
+   *
+   * Dois clientes, o mesmo sintoma: a Noh tambem aparecia duas vezes,
+   * ali por causa da corrida no webhook (ja corrigida no bot). Aqui a
+   * regra e so de exibicao e cobre os dois casos: por cliente, fica a
+   * conversa com a ultima interacao mais recente. As outras nao somem
+   * do banco - continuam abriveis pela busca e pelo historico do
+   * contato -, elas so param de ocupar linha na fila.
+   *
+   * Quem nao tem contato identificado (`contatoId` vazio) passa direto:
+   * sem chave nao da para dizer que duas sao a mesma pessoa, e perder
+   * uma conversa e pior que mostrar duas.
+   */
+  const base = useMemo(() => {
+    const vencedora = new Map<string, Sessao>();
+    const semChave: Sessao[] = [];
+    for (const s of baseBruta) {
+      const chave = s.contatoId || s.telefone;
+      if (!chave) {
+        semChave.push(s);
+        continue;
+      }
+      const atual = vencedora.get(chave);
+      const quando = new Date(s.ultimaInteracao).getTime();
+      const quandoAtual = atual ? new Date(atual.ultimaInteracao).getTime() : -1;
+      if (!atual || quando > quandoAtual) vencedora.set(chave, s);
+    }
+    return [...vencedora.values(), ...semChave];
+  }, [baseBruta]);
 
   /** Dono: o campo novo do bot vence; o mapa antigo do painel é reserva. */
   const donoDe = (s: Sessao) => s.dono ?? sessaoAtendenteMap?.get(s.id) ?? null;
