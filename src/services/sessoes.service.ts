@@ -50,8 +50,48 @@ export function loginAtual(): string {
  * e feita aqui, na hora de desenhar. Mensagem do cliente OU da Peper
  * empurra `ultimaInteracao` para frente e o card reacende sozinho.
  */
+/**
+ * A LEITURA E DE CADA MAQUINA (17/12/2026, decisao do Pablo)
+ *
+ * Primeiro desenho: carimbo no servidor, por login. Como a equipe
+ * inteira entra como `adm` enquanto o bot esta em teste, bastava UMA
+ * pessoa abrir a conversa para o aviso apagar na tela de todas - e o
+ * verde sumiu do painel em vez de organizar a fila.
+ *
+ * Agora cada PC guarda a propria leitura no navegador. Duas pessoas
+ * podem acompanhar a mesma fila sem apagar o aviso uma da outra, e a
+ * lista nao depende de login proprio para funcionar.
+ *
+ * O preco, dito com todas as letras: e por NAVEGADOR, nao por pessoa.
+ * Trocar de PC, usar aba anonima ou limpar o cache zera o historico e
+ * tudo volta a aparecer como nao lido. Para uma fila que se renova no
+ * mesmo dia isso e aceitavel; se um dia a leitura precisar seguir a
+ * pessoa entre maquinas, o campo `lidaPor` continua chegando do
+ * servidor e vira a fonte - por isso o carimbo remoto nao foi removido.
+ */
+const CHAVE_LIDAS = "yup:conversas-lidas";
+
+function lidasDestaMaquina(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem(CHAVE_LIDAS) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function gravaLeituraLocal(sessaoId: string, quando: string | null): void {
+  try {
+    const mapa = lidasDestaMaquina();
+    if (quando) mapa[sessaoId] = quando;
+    else delete mapa[sessaoId];
+    localStorage.setItem(CHAVE_LIDAS, JSON.stringify(mapa));
+  } catch {
+    // Navegador sem storage: o painel segue funcionando, so nao lembra.
+  }
+}
+
 export function estaNaoLida(sessao: Sessao): boolean {
-  const em = sessao.lidaPor?.[loginAtual()];
+  const em = lidasDestaMaquina()[sessao.id];
   if (!em) return true;
   const visto = new Date(em).getTime();
   const ultima = new Date(sessao.ultimaInteracao).getTime();
@@ -271,18 +311,24 @@ export const sessoesService = {
   },
 
   /** Carimba (ou apaga) a leitura desta conversa para o login atual. */
+  /**
+   * Quem manda na cor e o registro LOCAL: ele e gravado primeiro e nao
+   * depende da rede. O carimbo no servidor vai junto, de carona, para o
+   * dia em que a leitura precisar seguir a pessoa entre maquinas - se
+   * falhar, a tela desta maquina ja esta certa.
+   */
   async marcarLida(sessaoId: string, lida = true): Promise<boolean> {
+    gravaLeituraLocal(sessaoId, lida ? new Date().toISOString() : null);
     try {
       await whatsappApi.post(
         `/human/sessoes/${sessaoId}/lida`,
         {},
         { params: { quem: loginAtual(), lida } },
       );
-      return true;
     } catch (error) {
-      console.error(`Erro ao marcar leitura da sessao ${sessaoId}:`, error);
-      return false;
+      console.warn(`Leitura de ${sessaoId} ficou so nesta maquina:`, error);
     }
+    return true;
   },
 
   async finalizarAtendimento(sessaoId: string): Promise<boolean> {
