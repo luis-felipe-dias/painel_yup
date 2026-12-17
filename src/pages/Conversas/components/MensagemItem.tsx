@@ -8,6 +8,7 @@ import {
   Music,
   FileText,
   Download,
+  Printer,
   Share2,
   Bot,
   User,
@@ -71,6 +72,58 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
   // sentido. Só oferecemos o clique quando há arquivo de verdade.
   const temArquivoOriginal = Boolean(mensagem.metadata?.url);
 
+  // ============================================
+  // BAIXAR COM O NOME E A EXTENSAO CERTOS (17/12/2026)
+  //
+  // O backend passou a devolver o tipo real do arquivo e a aceitar
+  // `?nome=` para dizer como ele deve chegar no disco. Sem esse
+  // parametro um .docx desce como .zip e a foto desce sem extensao -
+  // era exatamente o que o Pablo estava vendo.
+  //
+  // A miniatura (data URI) continua de fora: ela nao tem arquivo no
+  // servidor, entao nao ha o que nomear nem o que imprimir.
+  // ============================================
+  const nomeArquivo: string = mensagem.metadata?.nomeArquivo || "";
+  const urlOriginal: string = mensagem.metadata?.url || "";
+  const urlComNome = urlOriginal
+    ? urlOriginal +
+      (urlOriginal.includes("?") ? "&" : "?") +
+      "nome=" +
+      encodeURIComponent(nomeArquivo || "arquivo")
+    : "";
+
+  const abrirArquivo = () => {
+    if (urlComNome) window.open(urlComNome, "_blank");
+  };
+
+  // Imprimir sem baixar antes: abre uma janela so com o arquivo e chama
+  // o dialogo de impressao quando ele termina de carregar. Imagem vai
+  // em <img> para caber na folha; PDF vai em <iframe>, que usa o leitor
+  // do proprio navegador.
+  //
+  // Se o bloqueador de pop-up barrar, abre na aba mesmo: melhor o
+  // atendente dar Ctrl+P na mao do que o botao nao fazer nada.
+  const imprimirArquivo = (ehImagem: boolean) => {
+    if (!urlComNome) return;
+    const janela = window.open("", "_blank", "width=900,height=700");
+    if (!janela) {
+      window.open(urlComNome, "_blank");
+      return;
+    }
+    const alvo = JSON.stringify(urlComNome);
+    const corpo = ehImagem
+      ? '<img src=' + alvo + ' onload="window.focus();window.print();" style="max-width:100%" />'
+      : '<iframe src=' + alvo + ' style="border:0;width:100%;height:100%" ' +
+        'onload="var f=this;setTimeout(function(){try{f.contentWindow.focus();f.contentWindow.print();}catch(e){window.print();}},600)"></iframe>';
+    janela.document.write(
+      '<!doctype html><html><head><meta charset="utf-8"><title>' +
+        (nomeArquivo || "Imprimir").replace(/[<>&"]/g, "") +
+        '</title><style>html,body{margin:0;height:100%}@media print{@page{margin:10mm}}</style>' +
+        '</head><body>' + corpo + '</body></html>'
+    );
+    janela.document.close();
+  };
+
   const getAvatar = () => {
     if (isCliente) return <User className="w-4 h-4 text-foreground" />;
     if (isPepper) return <Bot className="w-4 h-4 text-afeto" />;
@@ -120,7 +173,7 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
               variant="ghost"
               size="icon"
               className="h-8 w-8"
-              onClick={() => window.open(mensagem.metadata?.url, "_blank")}
+              onClick={abrirArquivo}
             >
               <Download className="w-4 h-4" />
             </Button>
@@ -151,7 +204,7 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
                 )}
                 onClick={
                   temArquivoOriginal
-                    ? () => window.open(mensagem.metadata?.url, "_blank")
+                    ? abrirArquivo
                     : undefined
                 }
                 onError={handleMediaError}
@@ -171,11 +224,33 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
-                    onClick={() => window.open(mensagem.metadata?.url, "_blank")}
+                    onClick={abrirArquivo}
                   >
                     <Download className="w-4 h-4" />
                   </Button>
                 )}
+              </div>
+            )}
+            {temArquivoOriginal && !imageError && (
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  title="Baixar imagem"
+                  onClick={abrirArquivo}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  title="Imprimir"
+                  onClick={() => imprimirArquivo(true)}
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                </Button>
               </div>
             )}
             {mensagem.metadata?.legenda && (
@@ -191,7 +266,7 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
             {mensagem.metadata?.url ? (
               <video
                 ref={videoRef}
-                src={mensagem.metadata.url}
+                src={urlComNome}
                 controls
                 className={cn(
                   "rounded-lg w-full",
@@ -224,7 +299,7 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
             {mensagem.metadata?.url ? (
               <audio
                 ref={audioRef}
-                src={mensagem.metadata.url}
+                src={urlComNome}
                 controls
                 className="w-full"
                 onError={handleMediaError}
@@ -239,13 +314,26 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
                 <span className="text-sm text-muted-foreground">Áudio indisponível</span>
               </div>
             )}
+            {temArquivoOriginal && (
+              <div className="flex items-center gap-1 mt-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  title="Baixar áudio"
+                  onClick={abrirArquivo}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            )}
           </div>
         );
       case "documento":
         return (
           <div 
             className="flex items-center gap-3 p-3 border rounded-lg bg-surface-muted/60 hover:bg-surface-muted/80 transition-colors cursor-pointer max-w-[300px]"
-            onClick={() => mensagem.metadata?.url && window.open(mensagem.metadata.url, "_blank")}
+            onClick={abrirArquivo}
           >
             <FileText className="w-8 h-8 text-muted-foreground" />
             <div className="flex-1 min-w-0">
@@ -265,10 +353,24 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
                 className="h-8 w-8"
                 onClick={(e) => {
                   e.stopPropagation();
-                  window.open(mensagem.metadata?.url, "_blank");
+                  abrirArquivo();
                 }}
               >
                 <Download className="w-4 h-4" />
+              </Button>
+            )}
+            {mensagem.metadata?.url && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                title="Imprimir"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  imprimirArquivo(false);
+                }}
+              >
+                <Printer className="w-4 h-4" />
               </Button>
             )}
           </div>

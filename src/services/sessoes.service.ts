@@ -331,6 +331,27 @@ export const sessoesService = {
     return true;
   },
 
+  // ============================================
+  // CHAMAR ATENDENTE NA MAO (17/12/2026)
+  //
+  // A Peper transfere quando ELA percebe que nao da conta. Quando nao
+  // percebe - o cliente pede foto, pede atendente, e ela segue
+  // respondendo - nao havia nada a fazer alem de responder por cima, e
+  // responder por cima nao poe a conversa na fila nem acende nada.
+  //
+  // Este botao e o atalho: poe na fila, em vermelho, como se a propria
+  // Peper tivesse pedido ajuda. Da para desfazer com "Deixar
+  // atendimento" / devolver para a Peper.
+  // ============================================
+  async chamarAtendente(sessaoId: string, setor = ""): Promise<boolean> {
+    const response = await whatsappApi.post(
+      `/human/sessoes/${sessaoId}/chamar-atendente`,
+      {},
+      { params: setor ? { setor } : {} },
+    );
+    return response.status === 200 || response.status === 201;
+  },
+
   async finalizarAtendimento(sessaoId: string): Promise<boolean> {
     try {
       const response = await whatsappApi.post(`/human/sessoes/${sessaoId}/finalizar`, {});

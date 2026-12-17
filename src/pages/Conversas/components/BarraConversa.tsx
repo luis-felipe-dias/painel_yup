@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Archive, Bot, Check, Hand, Loader2, LogOut, Mail, User, UserCheck, UserX } from "lucide-react";
+import { Archive, BellRing, Bot, Check, Hand, Loader2, LogOut, Mail, User, UserCheck, UserX } from "lucide-react";
 
 import { cn } from "../../../utils/cn";
 import { useToast } from "../../../hooks/useToast";
@@ -174,6 +174,29 @@ export function FaixaAtendimento({
           )}
         </Button>
       )}
+
+      {/* CHAMAR ATENDENTE (17/12/2026)
+          Para quando a Peper NAO entendeu que o cliente precisa de
+          gente. Poe a conversa na fila como se ela mesma tivesse
+          pedido ajuda: vai para o vermelho, conta no tempo de espera e
+          a Peper nao reassume sozinha depois dos 15 minutos.
+          Pedir atendente e diferente de pegar a conversa - este botao
+          chama a equipe, "Pegar" diz que o dono e voce. */}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        disabled={ocupado}
+        aria-label="Chamar atendente"
+        title="Chamar atendente. Poe na fila de quem precisa de gente, em vermelho, e segura a Peper."
+        onClick={() =>
+          agir(async () => {
+            const ok = await sessoesService.chamarAtendente(sessaoId);
+            if (!ok) throw new Error("Não consegui pedir atendente.");
+          }, "Pedido de atendente registrado.")
+        }
+      >
+        <BellRing className="h-4 w-4 text-chama-ink" />
+      </Button>
 
       {/* MARCAR COMO NAO LIDA (17/12/2026)
           Abrir a conversa ja marca como lida - e por isso que este botao
