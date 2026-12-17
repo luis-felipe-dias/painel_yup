@@ -16,7 +16,11 @@ import { Button } from "../../../components/ui/Button";
 import { SessaoCard } from "./SessaoCard";
 import { Sessao } from "../../../types/sessoes.types";
 import { useDebounce } from "../../../hooks/useDebounce";
-import { sessoesService } from "../../../services/sessoes.service";
+import {
+  sessoesService,
+  minutosEsperando,
+  precisaDeGente,
+} from "../../../services/sessoes.service";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "../../../utils/cn";
 import { ROTULO_PASTA, type Etiqueta, type Pasta } from "../../../types/inbox.types";
@@ -264,7 +268,7 @@ export function SessaoList({
       meus: atendenteAtualNome
         ? daPasta.filter((s) => donoDe(s) === atendenteAtualNome).length
         : 0,
-      aguardando: daPasta.filter((s) => s.aguardandoAtendente).length,
+      aguardando: daPasta.filter((s) => precisaDeGente(s)).length,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [base, daPasta, sessaoAtendenteMap, atendenteAtualNome]);
@@ -274,7 +278,7 @@ export function SessaoList({
       const dono = donoDe(s);
       if (atribuicao === "sem-dono" && dono) return false;
       if (atribuicao === "meus" && dono !== atendenteAtualNome) return false;
-      if (status === "aguardando" && !s.aguardandoAtendente) return false;
+      if (status === "aguardando" && !precisaDeGente(s)) return false;
       if (status === "atendendo" && (s.aguardandoAtendente || s.estado !== "aberta")) return false;
       if (modo !== "todos" && (s.atendimento ?? "manual") !== modo) return false;
       if (etiquetaFiltro && !(s.etiquetas || []).includes(etiquetaFiltro)) return false;
@@ -310,10 +314,30 @@ export function SessaoList({
       const t = new Date(quando).getTime();
       return Number.isFinite(t) ? t : 0;
     };
+    // QUEM ESPERA HA MAIS TEMPO VEM PRIMEIRO (17/12/2026, Pablo)
+    //
+    // O criterio de bloco era `aguardandoAtendente`, que so e ligado
+    // quando a PEPER transfere. Cliente que escreveu e ficou sem
+    // resposta nenhuma caia no bloco de baixo e sumia na lista.
+    //
+    // Agora o primeiro bloco e "precisa de gente" - transferida OU sem
+    // resposta ha mais de tres minutos -, e dentro dele a ordem e o
+    // tempo de espera REAL, do mais antigo para o mais novo. Quem espera
+    // ha cinco horas encosta no topo, mesmo sem ter sido transferido.
+    //
+    // O segundo bloco continua em ordem de chegada: numa fila, quem
+    // chegou primeiro e atendido primeiro.
     return [...visiveis].sort((a, b) => {
-      const esperaA = a.aguardandoAtendente ? 0 : 1;
-      const esperaB = b.aguardandoAtendente ? 0 : 1;
-      if (esperaA !== esperaB) return esperaA - esperaB;
+      const chamaA = precisaDeGente(a) ? 0 : 1;
+      const chamaB = precisaDeGente(b) ? 0 : 1;
+      if (chamaA !== chamaB) return chamaA - chamaB;
+      if (chamaA === 0) {
+        // Ambas pedem alguem: desempata quem esta esperando ha mais
+        // tempo. -1 (ja respondida, mas transferida) fica por ultimo.
+        const ma = minutosEsperando(a);
+        const mb = minutosEsperando(b);
+        if (ma !== mb) return mb - ma;
+      }
       return inicio(a) - inicio(b);
     });
   }, [visiveis]);

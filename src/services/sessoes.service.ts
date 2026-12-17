@@ -59,6 +59,34 @@ export function estaNaoLida(sessao: Sessao): boolean {
   return ultima > visto;
 }
 
+/**
+ * QUANTO TEMPO O CLIENTE ESTA ESPERANDO (17/12/2026, pedido do Pablo)
+ *
+ * Minutos desde a ultima fala do cliente sem resposta; -1 quando ja
+ * responderam. E o relogio que ordena a fila.
+ */
+export function minutosEsperando(sessao: Sessao): number {
+  if (!sessao.semResposta || !sessao.semRespostaDesde) return -1;
+  const t = new Date(sessao.semRespostaDesde).getTime();
+  if (!Number.isFinite(t)) return -1;
+  return Math.max(0, Math.floor((Date.now() - t) / 60000));
+}
+
+/**
+ * A Peper responde em segundos. Se passaram tres minutos e ninguem
+ * respondeu, alguma coisa nao andou - e dai que vale acender o card.
+ * Abaixo disso o vermelho so piscaria no fluxo normal dela.
+ */
+export const MINUTOS_PARA_ACENDER = 3;
+
+/** O card pede uma pessoa: a Peper transferiu, ou ninguem respondeu. */
+export function precisaDeGente(sessao: Sessao): boolean {
+  return (
+    Boolean(sessao.aguardandoAtendente) ||
+    minutosEsperando(sessao) >= MINUTOS_PARA_ACENDER
+  );
+}
+
 export const sessoesService = {
   async listar(filter?: SessaoFilter, setoresPermitidos?: string[]): Promise<Sessao[]> {
     try {

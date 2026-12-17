@@ -1,5 +1,10 @@
 import { Sessao } from "../../../types/sessoes.types";
-import { getTempoEspera, estaNaoLida } from "../../../services/sessoes.service";
+import {
+  getTempoEspera,
+  estaNaoLida,
+  precisaDeGente,
+  minutosEsperando,
+} from "../../../services/sessoes.service";
 import { cn } from "../../../utils/cn";
 import { formatDistanceToNow } from "date-fns";
 import { ptBR } from "date-fns/locale";
@@ -136,7 +141,16 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
     Icone: skin.Icone,
   };
 
-  const skinUsada = sessao.aguardandoAtendente ? skin : naoLida ? skinNova : {
+  // O VERMELHO DEIXA DE DEPENDER SO DA TRANSFERENCIA (17/12/2026)
+  //
+  // Medido hoje: 9 conversas com o cliente falando por ultimo, e so 5
+  // com `aguardandoAtendente`. As outras quatro ficavam cinza, no meio
+  // da lista - uma delas esperava desde as 13h34. O card nao mentia por
+  // pouco: ele simplesmente nao sabia, porque so olhava a bandeira que a
+  // Peper levanta ao transferir.
+  const chamando = precisaDeGente(sessao);
+
+  const skinUsada = chamando ? skin : naoLida ? skinNova : {
     bar: "before:bg-finalizada",
     bg: "hover:bg-surface-muted",
     avatar: "bg-finalizada text-white",
@@ -147,8 +161,11 @@ export function SessaoCard({ sessao, isActive, onClick, atendenteNome, etiquetas
 
   const StatusIcone = peperSozinha ? Bot : skinUsada.Icone;
 
+  const esperando = minutosEsperando(sessao);
+
   const rotuloStatus =
     estado === "aguardando" ? "Aguardando atendente"
+      : chamando ? "Sem resposta"
       : estado === "finalizada" ? "Finalizada"
         : peperSozinha ? "Peper atendendo"
           : atendenteNome ? `Com ${atendenteNome}`

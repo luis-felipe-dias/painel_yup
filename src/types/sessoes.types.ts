@@ -44,6 +44,14 @@ export interface Sessao {
    * "a loja ja olhou"; quando cada um usar o seu login vira "eu ja olhei".
    */
   lidaPor?: Record<string, string>;
+  /**
+   * A ultima mensagem da conversa e do CLIENTE — ou seja, a bola esta
+   * com a loja. Vem do backend, medido nas mensagens, porque
+   * `aguardandoAtendente` so cobre o caso em que a Peper transferiu.
+   */
+  semResposta?: boolean;
+  /** Quando o cliente falou e ficou sem resposta. Null se ja responderam. */
+  semRespostaDesde?: string | null;
   // Enquanto no futuro, a Peper não responde esta conversa.
   posseExpiraEm?: string | null;
   pasta?: "entrada" | "concluidos" | "spam";
