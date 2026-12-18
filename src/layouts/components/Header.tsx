@@ -1,7 +1,7 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Moon, Sun, LogOut, ChevronRight, Inbox } from "lucide-react";
+import { Moon, Sun, LogOut, Inbox } from "lucide-react";
 import { Button } from "../../components/ui/Button";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useAuth } from "../../contexts/AuthContext";
@@ -74,7 +74,6 @@ export function Header() {
   const aguardando = useAguardando();
 
   const titulo = TITULOS[location.pathname] ?? "Painel";
-  const naRaiz = location.pathname === "/" || location.pathname === "/dashboard";
 
   const sair = () => {
     if (window.confirm("Sair do painel?")) logout();
@@ -88,22 +87,13 @@ export function Header() {
     .toUpperCase();
 
   return (
-    <header className="glass sticky top-0 z-30 flex h-header shrink-0 items-center justify-between gap-3 rounded-none border-x-0 border-t-0 px-4 md:px-6">
+    <header data-app-header className="glass sticky top-0 z-30 flex h-header shrink-0 items-center justify-between gap-3 rounded-none border-x-0 border-t-0 px-4 md:px-6">
       {/* Caminho: Início / Página. Tipografia pequena, hierarquia pelo peso
           e não pelo tamanho — é como a Apple separa nível no cabeçalho. */}
-      <nav aria-label="Caminho" className="flex min-w-0 items-center gap-1.5 text-[13px]">
-        {!naRaiz && (
-          <>
-            <button
-              type="button"
-              onClick={() => navigate("/dashboard")}
-              className="foco-anel rounded-sm px-1 text-muted-foreground transition-colors hover:text-foreground"
-            >
-              Início
-            </button>
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" aria-hidden />
-          </>
-        )}
+      {/* So o nome da tela. O "Inicio >" saiu em 18/12/2026: era um
+          caminho de um nivel para um lugar que ja esta marcado na lateral,
+          e levava embora largura do cabecalho em tela estreita. */}
+      <nav aria-label="Tela atual" className="flex min-w-0 items-center text-[13px]">
         <span className="truncate font-semibold text-foreground">{titulo}</span>
       </nav>
 

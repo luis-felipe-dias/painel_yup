@@ -45,6 +45,17 @@ export function MessageInput({
   respondendoA,
   onCancelarResposta,
 }: MessageInputProps) {
+  // Largura da tela, para o texto da dica. Media query no CSS nao serve:
+  // o placeholder e atributo, nao estilo.
+  const [estreito, setEstreito] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 640
+  );
+  useEffect(() => {
+    const medir = () => setEstreito(window.innerWidth < 640);
+    window.addEventListener('resize', medir);
+    return () => window.removeEventListener('resize', medir);
+  }, []);
+
   const [message, setMessage] = useState('');
   const [isSending, setIsSending] = useState(false);
   const bloqueado = janela?.pode_texto_livre === false;
@@ -340,9 +351,14 @@ export function MessageInput({
             value={message}
             onChange={handleInput}
             onKeyDown={handleKeyDown}
+            // No celular o texto longo era cortado no meio ("Mensagem,
+            // ou / para...") e virava enigma. A dica da barra "/" fica so
+            // onde ela cabe inteira.
             placeholder={
               bloqueado
                 ? 'Janela de 24h encerrada — só modelo aprovado'
+                : estreito
+                ? 'Mensagem'
                 : 'Mensagem, ou / para resposta rápida'
             }
             rows={1}

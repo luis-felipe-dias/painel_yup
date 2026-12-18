@@ -21,11 +21,33 @@ export function RootLayout() {
   const [recolhida, setRecolhida] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
+  // ============================================
+  // MENU LARGO E LUXO DE TELA GRANDE (18/12/2026)
+  //
+  // A sidebar sempre soube recolher; o que faltava era ela saber QUANDO.
+  // Aberta custa 248px, e nos 1366px do notebook da loja isso sai da
+  // conversa, que e onde o trabalho acontece. Acima de 1400px sobra
+  // largura e o menu com nome escrito vale o espaco.
+  //
+  // Escolha salva ganha da regra: quem recolheu ou abriu de proposito
+  // nao quer o painel desfazendo isso no proximo F5.
+  // ============================================
   useEffect(() => {
     const medir = () => {
-      const mobile = window.innerWidth < 768;
+      const largura = window.innerWidth;
+      const mobile = largura < 768;
       setIsMobile(mobile);
-      if (mobile) setRecolhida(true);
+      if (mobile) {
+        setRecolhida(true);
+        return;
+      }
+      let salvo: string | null = null;
+      try {
+        salvo = localStorage.getItem("yup:sidebar-recolhida");
+      } catch {
+        /* modo privado - segue pela largura */
+      }
+      if (salvo === null) setRecolhida(largura < 1400);
     };
     medir();
     window.addEventListener("resize", medir);

@@ -38,6 +38,24 @@ interface ConversaWindowProps {
   onSessaoUpdated?: () => void;
   atendenteId?: string;
   atendenteNome?: string;
+  // DE QUEM E A CONVERSA, DENTRO DO CABECALHO (18/12/2026)
+  //
+  // Vinha numa faixa propria logo acima. Funcionava, mas custava uma
+  // linha inteira; com a barra do app e o cabecalho do contato eram tres
+  // faixas antes da primeira mensagem - 23% da tela no celular.
+  //
+  // A pagina monta as pecas e passa prontas: a frase vai para a segunda
+  // linha (no lugar de "Offline", que nao decide nada), os botoes para a
+  // fileira de acoes, e as acoes raras para o menu de tres pontos, onde
+  // tem nome escrito. Opcionais: sem elas o cabecalho e o de antes.
+  estadoAtendimento?: React.ReactNode;
+  acoesAtendimento?: React.ReactNode;
+  itensMenuAtendimento?: React.ReactNode;
+  // Abre o cadastro do contato. Abaixo de 1280px a coluna do contato nao
+  // existe e o drawer so tinha um caminho: um botao na faixa que acabou
+  // de sair. Agora o caminho e o proprio nome do contato, que e onde a
+  // pessoa clicaria de qualquer jeito.
+  onAbrirContato?: () => void;
 }
 
 export function ConversaWindow({ 
@@ -46,6 +64,10 @@ export function ConversaWindow({
   onSessaoUpdated,
   atendenteId,
   atendenteNome,
+  estadoAtendimento,
+  acoesAtendimento,
+  itensMenuAtendimento,
+  onAbrirContato,
 }: ConversaWindowProps) {
   const { showToast } = useToast();
   const { usuario } = useAuth();
@@ -407,9 +429,22 @@ export function ConversaWindow({
         
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap">
-            <span className="font-semibold text-[15px] text-foreground truncate">
-              {sessao.nome}
-            </span>
+            {onAbrirContato ? (
+              <button
+                type="button"
+                onClick={onAbrirContato}
+                title="Ver contato"
+                // No largo a coluna do contato ja esta na tela, entao o
+                // clique aqui nao tem o que abrir - vira texto comum.
+                className="foco-anel truncate rounded-sm text-left font-semibold text-[15px] text-foreground hover:underline xl:pointer-events-none xl:no-underline"
+              >
+                {sessao.nome}
+              </button>
+            ) : (
+              <span className="font-semibold text-[15px] text-foreground truncate">
+                {sessao.nome}
+              </span>
+            )}
             {sessao.isGroup && (
               <span className="shrink-0 text-[10px] font-medium text-brincadeira-ink bg-brincadeira/12 px-1.5 py-0.5 rounded-full">
                 Grupo
@@ -432,11 +467,18 @@ export function ConversaWindow({
               então repetir no topo era gastar a linha inteira para dizer
               duas vezes a mesma coisa. */}
           <div className="flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-[12px] text-muted-foreground">
+            {/* Quando a pagina manda o estado do atendimento, ele vem
+                PRIMEIRO e o "Offline" sai de cena ate o largo: entre
+                saber que ninguem assumiu e saber que o cliente nao esta
+                com o WhatsApp aberto, so o primeiro muda o que fazer. */}
+            {estadoAtendimento}
+            {estadoAtendimento && <span className="hidden lg:inline">•</span>}
             <span className={cn(
               "w-1.5 h-1.5 shrink-0 rounded-full",
+              estadoAtendimento && "hidden lg:block",
               sessao.status === "online" ? "bg-atendendo" : "bg-muted-foreground"
             )} />
-            <span className="truncate">{getStatusText()}</span>
+            <span className={cn("truncate", estadoAtendimento && "hidden lg:inline")}>{getStatusText()}</span>
             <span className="hidden sm:inline">•</span>
             <span className="hidden sm:inline">{formatPhone(sessao.telefone)}</span>
             {atendenteAtual && (
@@ -472,6 +514,9 @@ export function ConversaWindow({
               {tempoUltimaInteracao}m
             </span>
           ) : null}
+
+          {/* Pegar / Deixar / Chamar atendente. Vem da pagina. */}
+          {acoesAtendimento}
 
           {/* Encaminhar: só existe quando há mensagem selecionada. */}
           {modoSelecao && mensagensSelecionadas.length > 0 && (
@@ -579,6 +624,10 @@ export function ConversaWindow({
                     : `Cancelar (em ${Math.ceil(tempoRestante)} min)`}
                 </button>
               )}
+
+              {/* Nao lida / Tirar da Entrada / Spam: em tela estreita
+                  estes nao cabem na fileira, e aqui cada um tem nome. */}
+              <div onClick={() => setMenuAberto(false)}>{itensMenuAtendimento}</div>
 
               {/* No celular Finalizar mora aqui: é irreversível para o
                   cliente e não pode ficar ao alcance de um polegar

@@ -335,9 +335,13 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
             className="flex items-center gap-3 p-3 border rounded-lg bg-surface-muted/60 hover:bg-surface-muted/80 transition-colors cursor-pointer max-w-[300px]"
             onClick={abrirArquivo}
           >
-            <FileText className="w-8 h-8 text-muted-foreground" />
+            {/* 18/12/2026: icone e botoes encolheram. Em 360px de tela
+                os dois botoes de 32px mais o icone de 32px nao deixavam
+                largura para o nome, que saia como "Com..." - o balao
+                dizia que havia um arquivo e escondia qual. */}
+            <FileText className="w-6 h-6 shrink-0 text-muted-foreground" />
             <div className="flex-1 min-w-0">
-              <div className="font-medium text-sm truncate text-foreground">
+              <div className="font-medium text-sm text-foreground break-words [overflow-wrap:anywhere] line-clamp-2">
                 {mensagem.metadata?.nomeArquivo || "Documento"}
               </div>
               {mensagem.metadata?.tamanho && (
@@ -347,31 +351,32 @@ const MensagemItemComponent = memo(({ mensagem, sessaoId, showCheckbox = false, 
               )}
             </div>
             {mensagem.metadata?.url && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  abrirArquivo();
-                }}
-              >
-                <Download className="w-4 h-4" />
-              </Button>
-            )}
-            {mensagem.metadata?.url && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8"
-                title="Imprimir"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  imprimirArquivo(false);
-                }}
-              >
-                <Printer className="w-4 h-4" />
-              </Button>
+              <span className="flex shrink-0 items-center">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  title="Baixar"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    abrirArquivo();
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  title="Imprimir"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    imprimirArquivo(false);
+                  }}
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                </Button>
+              </span>
             )}
           </div>
         );

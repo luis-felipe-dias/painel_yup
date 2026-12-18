@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef } from "react";
 import { PainelContato } from "./components/PainelContato";
-import { FaixaAtendimento } from "./components/BarraConversa";
+import {
+  EstadoAtendimento,
+  AcoesAtendimento,
+  ItensMenuAtendimento,
+} from "./components/BarraConversa";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { SessaoList } from "./components/SessaoList";
 import { ConversaWindow } from "./components/ConversaWindow";
@@ -13,7 +17,7 @@ import { useToast } from "../../hooks/useToast";
 import { useAuth } from "../../contexts/AuthContext";
 import { Skeleton } from "../../components/ui/Skeleton";
 import { cn } from "../../utils/cn";
-import { MessageSquare, Shield, X } from "lucide-react";
+import { MessageSquare, Shield, X, PanelRightClose, PanelRightOpen } from "lucide-react";
 
 export default function Conversas() {
   const [sessaoSelecionada, setSessaoSelecionada] = useState<Sessao | null>(null);
@@ -27,6 +31,31 @@ export default function Conversas() {
   // Painel do contato no estreito. Acima de 1280px ele e coluna fixa e
   // este estado nao e usado - ver o bloco das duas renderizacoes.
   const [contatoAberto, setContatoAberto] = useState(false);
+  // ============================================
+  // A COLUNA DO CONTATO FECHA (18/12/2026, pedido do Pablo)
+  //
+  // Em 1366px ela come 320px fixos para mostrar tres blocos pequenos e
+  // um palmo de vazio, e a conversa fica com 44% da tela. Agora fecha, e
+  // a escolha vale por maquina: quem trabalha num monitor grande deixa
+  // aberta, quem trabalha no notebook da loja deixa fechada.
+  // ============================================
+  const [contatoFixoAberto, setContatoFixoAberto] = useState(() => {
+    try {
+      return localStorage.getItem("yup:contato-coluna") !== "0";
+    } catch {
+      return true;
+    }
+  });
+  const alternarContatoFixo = () => {
+    setContatoFixoAberto((v) => {
+      try {
+        localStorage.setItem("yup:contato-coluna", v ? "0" : "1");
+      } catch {
+        /* modo privado - vale so para esta sessao */
+      }
+      return !v;
+    });
+  };
   
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -196,6 +225,24 @@ export default function Conversas() {
   const showList = mobileView === "list";
   const showConversation = mobileView === "conversation" || window.innerWidth >= 768;
 
+  // ============================================
+  // CONVERSA ABERTA NO CELULAR E TELA CHEIA (18/12/2026)
+  //
+  // Barra do app + cabecalho do contato + faixa de atendimento somavam
+  // 380px dos 1624 do aparelho: 23% da tela antes da primeira mensagem.
+  // Com a conversa aberta, a barra do app nao tem o que fazer - a volta e
+  // a seta, e menu/tema/sair estao a um toque no hamburguer.
+  //
+  // A classe vai no <html> porque quem desenha a barra e o layout raiz,
+  // que nao sabe (nem deveria saber) o que a pagina esta mostrando. A
+  // regra que esconde esta no index.css e so vale abaixo de 768px.
+  // ============================================
+  useEffect(() => {
+    const focada = mobileView === "conversation";
+    document.documentElement.classList.toggle("conversa-focada", focada);
+    return () => document.documentElement.classList.remove("conversa-focada");
+  }, [mobileView]);
+
   if (isLoading && sessoesArray.length === 0) {
     return <ConversasSkeleton />;
   }
@@ -249,23 +296,36 @@ export default function Conversas() {
         <div className="flex-1 h-full min-w-0 flex flex-col">
           {sessaoSelecionada ? (
             <>
-            {/* Estado do atendimento numa faixa propria, acima da
-                conversa. Tentei espalhar isto dentro do cabecalho e ficou
-                pior: o selo quebrava sobre o botao e as acoes viraram
-                icones mudos. */}
-            <FaixaAtendimento
-              sessaoId={sessaoSelecionada.id}
-              dono={sessaoSelecionada.dono}
-              posseExpiraEm={sessaoSelecionada.posseExpiraEm}
-              atendimento={sessaoSelecionada.atendimento}
-              atendente={atendenteInfo?.nome || usuario?.nome || "Atendente"}
-              onMudou={refetchSessoes}
-              onAbrirContato={
-                sessaoSelecionada.isGroup ? undefined : () => setContatoAberto(true)
-              }
-            />
+            {/* A faixa de atendimento virou duas pecas dentro do
+                cabecalho: a frase na segunda linha, os botoes na fileira
+                de acoes. Ver o comentario em BarraConversa.tsx - a faixa
+                separada funcionava, so custava uma linha da tela. */}
             <div className="flex-1 min-h-0">
             <ConversaWindow
+              estadoAtendimento={
+                <EstadoAtendimento
+                  className="min-w-0 shrink"
+                  dono={sessaoSelecionada.dono}
+                  posseExpiraEm={sessaoSelecionada.posseExpiraEm}
+                  atendimento={sessaoSelecionada.atendimento}
+                  atendente={atendenteInfo?.nome || usuario?.nome || "Atendente"}
+                />
+              }
+              acoesAtendimento={
+                <AcoesAtendimento
+                  sessaoId={sessaoSelecionada.id}
+                  dono={sessaoSelecionada.dono}
+                  atendente={atendenteInfo?.nome || usuario?.nome || "Atendente"}
+                  onMudou={refetchSessoes}
+                />
+              }
+              itensMenuAtendimento={
+                <ItensMenuAtendimento
+                  sessaoId={sessaoSelecionada.id}
+                  atendente={atendenteInfo?.nome || usuario?.nome || "Atendente"}
+                  onMudou={refetchSessoes}
+                />
+              }
               // O id do atendente entra na key de proposito: trocando de
               // atendente na MESMA sessao (passagem de turno, troca de
               // senha), o componente tem que remontar. Sem isso o estado
@@ -277,6 +337,9 @@ export default function Conversas() {
               onSessaoUpdated={handleSessaoUpdated}
               atendenteId={atendenteInfo?.id || undefined}
               atendenteNome={atendenteInfo?.nome || undefined}
+              onAbrirContato={
+                sessaoSelecionada.isGroup ? undefined : () => setContatoAberto(true)
+              }
             />
             </div>
             </>
@@ -310,14 +373,38 @@ export default function Conversas() {
           painel a cada conversa seria clique à toa. */}
       {sessaoSelecionada && !sessaoSelecionada.isGroup && (
         <>
-          <div className="hidden xl:block w-80 h-full shrink-0 border-l border-border bg-surface/70">
-            <PainelContato
-              key={`fixo-${sessaoSelecionada.id}`}
-              contatoId={sessaoSelecionada.contatoId ?? null}
-              nomeFallback={sessaoSelecionada.nome}
-              por={atendenteInfo?.nome || usuario?.nome || "Atendente"}
-              onModoMudou={refetchSessoes}
-            />
+          <div
+            className={cn(
+              "hidden h-full shrink-0 border-l border-border bg-surface/70 transition-[width] duration-200 xl:block",
+              contatoFixoAberto ? "w-80" : "w-10"
+            )}
+          >
+            {/* Fechada, a coluna vira uma lingueta de 40px. Some de vez
+                seria pior: o atendente perderia de vista que existe um
+                cadastro ali, e o botao de por o contato em manual mora
+                dentro dele. */}
+            <button
+              type="button"
+              onClick={alternarContatoFixo}
+              title={contatoFixoAberto ? "Fechar o contato e alargar a conversa" : "Abrir o contato"}
+              aria-label={contatoFixoAberto ? "Fechar painel do contato" : "Abrir painel do contato"}
+              className="foco-anel flex h-9 w-full items-center justify-center text-muted-foreground hover:bg-surface-muted hover:text-foreground"
+            >
+              {contatoFixoAberto
+                ? <PanelRightClose className="h-4 w-4" />
+                : <PanelRightOpen className="h-4 w-4" />}
+            </button>
+            {contatoFixoAberto && (
+              <div className="h-[calc(100%-2.25rem)]">
+                <PainelContato
+                  key={`fixo-${sessaoSelecionada.id}`}
+                  contatoId={sessaoSelecionada.contatoId ?? null}
+                  nomeFallback={sessaoSelecionada.nome}
+                  por={atendenteInfo?.nome || usuario?.nome || "Atendente"}
+                  onModoMudou={refetchSessoes}
+                />
+              </div>
+            )}
           </div>
 
           {contatoAberto && (

@@ -441,3 +441,16 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .fundo-conversa { background-attachment: scroll; }
 }
+
+/* ============================================
+   CONVERSA ABERTA NO CELULAR OCUPA A TELA (18/12/2026)
+
+   A pagina de Conversas marca o <html> enquanto mostra uma conversa.
+   So abaixo de 768px: no desktop a lista e a conversa convivem, e a
+   barra do app continua sendo o caminho para tema, usuario e sair.
+   ============================================ */
+@media (max-width: 767px) {
+  html.conversa-focada [data-app-header] {
+    display: none;
+  }
+}
